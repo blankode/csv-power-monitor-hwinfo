@@ -152,7 +152,7 @@ type notify struct {
 const trayEvent = 0x8001
 const stopEvent = 0x8002
 
-func runTray(url string, done <-chan struct{}, stop func(), dir string) {
+func runTray(url string, done <-chan struct{}, stop func(), dir string, isNative func() bool) {
 	cleanupHelpers()
 	checkUpdate := updateController(dir, done, stop)
 	runtime.LockOSThread()
@@ -201,6 +201,14 @@ func runTray(url string, done <-chan struct{}, stop func(), dir string) {
 					u("AppendMenuW").Call(menu, updateFlag, 4, ptr(wide("Automatically install updates")))
 					u("AppendMenuW").Call(menu, 0, 5, ptr(wide("Check for updates now")))
 					u("AppendMenuW").Call(menu, 0x800, 0, 0)
+					label := pawnIOStatus()
+					u("AppendMenuW").Call(menu, 0x1, 0, ptr(wide(label)))
+					var pawnFlag uintptr
+					if pawnBusy.Load() {
+						pawnFlag = 1
+					}
+					u("AppendMenuW").Call(menu, pawnFlag, 6, ptr(wide("Install / update PawnIO...")))
+					u("AppendMenuW").Call(menu, 0x800, 0, 0)
 					u("AppendMenuW").Call(menu, 0x1, 0, ptr(wide("Version "+version)))
 					u("AppendMenuW").Call(menu, 0, 2, ptr(wide("Exit Power Monitor")))
 					var p point
@@ -226,6 +234,8 @@ func runTray(url string, done <-chan struct{}, stop func(), dir string) {
 						}
 					} else if cmd == 5 {
 						checkUpdate(true)
+					} else if cmd == 6 {
+						go offerPawnIO(dir, false, isNative, done)
 					}
 				}
 			case 0x203:
@@ -237,6 +247,7 @@ func runTray(url string, done <-chan struct{}, stop func(), dir string) {
 				if shellNotifyResult, _, _ := shellNotify.Call(1, uintptr(unsafe.Pointer(&nid))); shellNotifyResult == 0 {
 					addIcon()
 				}
+				go offerPawnIO(dir, true, isNative, done)
 			}
 			return 0
 		case m == stopEvent || m == 0x10:
@@ -267,6 +278,7 @@ func runTray(url string, done <-chan struct{}, stop func(), dir string) {
 	copy(nid.Tip[:], syscall.StringToUTF16("Power Monitor "+version+" — double-click for overview"))
 	addIcon()
 	u("SetTimer").Call(hwnd, 1, 10000, 0)
+	go offerPawnIO(dir, true, isNative, done)
 	go func() { <-done; u("PostMessageW").Call(hwnd, stopEvent, 0, 0) }()
 	if !hasArg("--startup") {
 		open()

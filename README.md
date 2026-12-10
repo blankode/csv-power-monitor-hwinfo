@@ -3,6 +3,31 @@
 
 Portable Windows x64 energy monitor. Integrated LibreHardwareMonitor sensors, HWiNFO CSV logging/shared memory or the external LibreHardwareMonitor API supply component readings; whole-PC wall power is estimated from CPU, GPU and RAM totals, adjustable additional load and PSU efficiency unless a direct system input sensor is available. The local browser dashboard shows watts, RON/kWh, hourly cost, historical usage and forecasts. No cloud telemetry.
 
+## v3.6.0 — PawnIO setup and repository cleanup
+
+Integrated monitoring checks for a compatible PawnIO installation when first selected (including automatic startup at sign-in). If PawnIO is missing or older than the minimum supported version, a native Windows dialog offers to install it. Declining is remembered locally; the tray action remains available. The tray displays the detected installation version and offers **Install / update PawnIO...** independently of the automatic prompt.
+
+- The installer is downloaded from the official [PawnIO website's release repository](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0), pinned to version 2.2.0. The expected SHA-256 digest comes from that release's metadata. Power Monitor refuses a hash mismatch or an invalid Windows Authenticode signature. No arbitrary download URLs or unsigned/unrestricted drivers are used by the app.
+- Installation requires explicit user approval and normal Windows elevation/UAC. Choose the official signed edition in the setup. The app does not disable security features, silently install a driver, or silently elevate its own sensor reader.
+- Integrated sensor recording pauses during setup and the reader is refreshed afterwards without integrating the missing interval. Registry/service detection confirms an installation is registered; it does not guarantee every sensor is accessible. Restart Windows if requested, or run Power Monitor as administrator if some readings are still missing.
+- A compatible existing installation is not automatically replaced. Manual installation offers the pinned version when appropriate and avoids downgrading a newer detected version. If network/signature checks or setup fail, use the tray action again or the official [PawnIO website](https://pawnio.eu/).
+- The driver is installed system-wide and may be used by other software. Closing Power Monitor does not uninstall it.
+
+### Repository layout
+
+```text
+app/                    Go application, sensor sources, tray and tests
+  web/                  Embedded browser dashboard
+  payload/              Generated sensor helper archive
+sensor-helper/          .NET helper and upstream notices
+tools/                  Build and multi-resolution icon generation
+build.ps1               Root build entry point
+go.mod                  Go module
+README.md
+```
+
+The build produces `dist/PowerMonitor.exe`. Existing runtime data, settings, and auto-updater asset naming are unchanged. Generated executables, resources, helper packages and local logs are ignored by Git.
+
 ## v3.5.0 — integrated sensors
 
 Power Monitor integrates the official [LibreHardwareMonitorLib 0.9.6](https://www.nuget.org/packages/LibreHardwareMonitorLib/0.9.6) library directly through a bundled, self-contained Windows x64 .NET sensor helper. The helper is started only when the integrated source is selected, communicates through private standard input/output pipes, reads power sensors only, and is closed when switching source or exiting Power Monitor. No separate monitoring GUI, HTTP server, port 8085, or .NET runtime installation is needed for this mode after building the full executable.
@@ -11,7 +36,7 @@ Power Monitor integrates the official [LibreHardwareMonitorLib 0.9.6](https://ww
 
 1. Build the complete executable using the updated `build.ps1`, or obtain a release built with it.
 2. Launch Power Monitor. New installations default to **LibreHardwareMonitor (integrated)**. Existing installations retain their saved source; use **Settings → Data source → LibreHardwareMonitor (integrated) → Apply source / refresh sensors** to switch.
-3. Review the sensor breakdown and CPU/GPU totals. Depending on the hardware, certain readings require administrator privileges and the [official PawnIO driver](https://github.com/namazso/PawnIO). Install that driver manually from its official source if required and run Power Monitor as administrator to test missing sensors. Power Monitor does not install drivers or elevate itself automatically. Do not disable Windows security features. The ordinary tray startup toggle does not grant administrator privileges.
+3. Review the sensor breakdown and CPU/GPU totals. Depending on the hardware, certain readings require administrator privileges and the [official PawnIO driver](https://github.com/namazso/PawnIO). Use the first-run PawnIO setup prompt or the tray's Install / update PawnIO action, and run Power Monitor as administrator to test missing sensors if necessary. Driver installation is opt-in; Power Monitor does not elevate itself automatically. Do not disable Windows security features. The ordinary tray startup toggle does not grant administrator privileges.
 4. Keep Power Monitor running in the tray. Its integrated reader starts and stops with it. HWiNFO CSV/shared memory and the external LibreHardwareMonitor API remain available as optional sources.
 
 Both LibreHardwareMonitor modes archive their sensor CSVs in the existing monthly `sensor-logs\\libre` directory and contribute to the same history ledger. Switching modes does not reset recorded history. Actual wattage sensor coverage depends on the hardware and driver. GPU package power may not equal GPU board power; the dashboard warns if a total is missing or incomplete. A physical wall power meter remains the reference for actual electricity consumption.
@@ -70,7 +95,7 @@ From the repository directory on Windows:
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-The script generates the icon, publishes the self-contained Windows x64 sensor helper, packages it inside the executable, runs the Go tests, builds PowerMonitor.exe and prints its SHA-256 digest. A plain Go-only build without the generated helper archive is not a full integrated-sensor release.
+The script generates the icon, publishes the self-contained Windows x64 sensor helper, packages it inside the executable, runs the Go tests, builds dist/PowerMonitor.exe and prints its SHA-256 digest. A plain Go-only build without the generated helper archive is not a full integrated-sensor release.
 
 Optional local HWiNFO exports used for integration checks are not part of this public repository. Synthetic tests run without them. Go tests and Windows cross-compilation of the host can be performed without a published helper; the .NET sensor build and physical hardware access must be verified on Windows before publishing a release.
 
@@ -81,7 +106,7 @@ Publish a stable GitHub Release tagged `vMAJOR.MINOR.PATCH`, with an asset named
 Example manual release with GitHub CLI (authenticated as repository owner):
 
 ```powershell
-gh release create v3.5.0 .\PowerMonitor.exe --title 'Power Monitor v3.5.0' --notes 'Integrated LibreHardwareMonitor sensors'
+gh release create v3.6.0 .\dist\PowerMonitor.exe --title 'Power Monitor v3.6.0' --notes 'PawnIO setup and repository cleanup'
 ```
 
 ## HWiNFO logging

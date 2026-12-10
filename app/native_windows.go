@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-//go:embed helper/payload/*
+//go:embed payload/*
 var helperPayload embed.FS
 
 type nativeProcess struct {
@@ -74,7 +74,7 @@ func unpackHelper(payload []byte, dir string) error {
 	return nil
 }
 func startNative() (*nativeProcess, error) {
-	data, err := helperPayload.ReadFile("helper/payload/sensor-helper.zip")
+	data, err := helperPayload.ReadFile("payload/sensor-helper.zip")
 	if err != nil {
 		return nil, errors.New("Native sensor helper not bundled; build with build.ps1")
 	}

@@ -23,13 +23,13 @@ import (
 	"time"
 )
 
-//go:embed index.html
+//go:embed web/index.html
 var page []byte
 
 //go:embed icon.ico
 var favicon []byte
 
-const version = "3.5.0"
+const version = "3.6.0"
 
 type Sensor struct {
 	ID    string  `json:"id"`
@@ -343,6 +343,21 @@ func (a *App) poll() {
 		stopNative()
 	}
 	if c.Mode == "native" {
+		if driverRefresh.Swap(false) || driverSetupActive.Load() {
+			stopNative()
+			a.mu.Lock()
+			a.last = time.Time{}
+			a.freshness = freshness{}
+			a.live = false
+			a.status = "Refreshing integrated sensors"
+			a.mu.Unlock()
+		}
+		if driverSetupActive.Load() {
+			a.mu.Lock()
+			a.status = "PawnIO setup in progress; sensor recording paused"
+			a.mu.Unlock()
+			return
+		}
 		ss, t, e = readNative()
 	} else if c.Mode == "csv" {
 		ss, t, e = parseCSV(c.CSV)
@@ -360,6 +375,12 @@ func (a *App) poll() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.c.Mode != c.Mode || a.c.CSV != c.CSV || a.c.Efficiency != c.Efficiency || a.c.Extra != c.Extra || a.c.Wall != c.Wall || a.c.StaleSeconds != c.StaleSeconds || strings.Join(a.c.Selected, ",") != strings.Join(c.Selected, ",") {
+		return
+	}
+	if c.Mode == "native" && (driverSetupActive.Load() || driverRefresh.Load()) {
+		a.live = false
+		a.last = time.Time{}
+		a.freshness = freshness{}
 		return
 	}
 	if e != nil {
@@ -709,7 +730,11 @@ func main() {
 		defer lf.Close()
 		log.SetOutput(lf)
 	}
-	runTray(url, a.done, a.stop, dir)
+	runTray(url, a.done, a.stop, dir, func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.c.Mode == "native"
+	})
 	a.stop()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
