@@ -42,3 +42,84 @@ gh release create v3.3.0 .\PowerMonitor.exe --title 'Power Monitor v3.3.0' --not
 ## HWiNFO logging
 
 Keep HWiNFO sensors and CSV logging running, and select the active CSV file in the dashboard. HWiNFO's own startup/logging settings are separate from this app's start-on-sign-in option. No data is invented while logging is stopped. If a stale warning persists, check the last logged timestamp and CSV modification time shown in the overview.
+
+### Automatic CSV logging at Windows sign-in (HWiNFO Pro)
+
+Automatic sensor logging through command-line arguments requires a licensed HWiNFO64 Pro installation. The free edition can start automatically, but CSV logging must be started manually. See the [official HWiNFO command-line reference](https://www.hwinfo.com/forum/threads/supported-command-line-parameters-in-hwinfo64-pro.8549/).
+
+**1. Configure HWiNFO**
+
+- Enable Sensors-only mode, Minimize Sensors on Startup and Minimize Sensors instead of Closing.
+- Disable HWiNFO's built-in Auto Start if creating the separate scheduled task below. Otherwise, two startup mechanisms may race and HWiNFO may start without the logging arguments.
+- Alternatively, keep built-in Auto Start and edit the existing HWiNFO task in Windows Task Scheduler to use the logging arguments below. Do not configure both tasks.
+
+**2. Create the scheduled task**
+
+Open PowerShell as Administrator under the Windows account that will run HWiNFO. Replace the two example paths with your own executable and desired CSV location. Use a permanent, writable log directory.
+
+```powershell
+$exe = 'C:\Path\To\HWiNFO64\HWiNFO64.exe'
+$csv = 'C:\Path\To\Logs\Hwinfostatistics.CSV'
+$taskName = 'HWiNFO Auto Logging'
+$user = "$env:USERDOMAIN\$env:USERNAME"
+
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+    throw 'Set $exe to the actual HWiNFO executable or supported launcher path.'
+}
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $csv) | Out-Null
+
+$action = New-ScheduledTaskAction `
+    -Execute $exe `
+    -Argument ('-l"{0}" -poll_rate=5000' -f $csv) `
+    -WorkingDirectory (Split-Path -Parent $exe)
+
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+$settings = New-ScheduledTaskSettingsSet `
+    -ExecutionTimeLimit ([TimeSpan]::Zero) `
+    -AllowStartIfOnBatteries `
+    -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable `
+    -MultipleInstances IgnoreNew
+
+$principal = New-ScheduledTaskPrincipal `
+    -UserId $user -LogonType Interactive -RunLevel Highest
+
+Register-ScheduledTask -TaskName $taskName `
+    -Action $action -Trigger $trigger -Settings $settings `
+    -Principal $principal -Force
+```
+
+This runs HWiNFO at user sign-in (not before login), with elevated privileges and no recurring UAC prompt for an administrator account. The 5-second polling interval (`-poll_rate=5000`) is a reasonable default for continuous power monitoring with less polling and disk-write overhead than a 2-second interval. Use `2000` if finer sampling is preferred. Actual overhead depends on the hardware and enabled sensors.
+
+For installations that require the dedicated HWiNFO launcher, use the supported launcher or batch entry point that forwards the command-line arguments. See [HWiNFO's startup guidance](https://www.hwinfo.com/forum/threads/auto-logging-save-to-file.10641/). The filename must immediately follow `-l`, as in `-l"C:\Path\To\Logs\Hwinfostatistics.CSV"` ([author's example](https://hwinfo.com/forum/threads/auto-logging-to-a-specific-drive-and-csv.10469/)). Keep the default CSV format.
+
+**3. Start and verify**
+
+Exit any existing HWiNFO instance first, then run:
+
+```powershell
+Start-ScheduledTask -TaskName 'HWiNFO Auto Logging'
+Get-ScheduledTask -TaskName 'HWiNFO Auto Logging'
+Get-ScheduledTaskInfo -TaskName 'HWiNFO Auto Logging'
+
+# Verify that new CSV rows appear (Ctrl+C to stop watching).
+$csv = 'C:\Path\To\Logs\Hwinfostatistics.CSV'
+Get-Content -LiteralPath $csv -Tail 1 -Wait
+```
+
+**4. Configure Power Monitor**
+
+- In the dashboard settings, select CSV mode and enter the same CSV path used in the task.
+- Right-click the Power Monitor tray icon and enable **Start on boot (at Windows user sign-in)**.
+- Keep PowerMonitor.exe in a permanent, user-writable directory, for example `C:\Path\To\PowerMonitor\PowerMonitor.exe`.
+- Verify that the sensor timestamp advances and live power updates. A short wait during startup is normal.
+
+HWiNFO may replace the fixed-name CSV on restart rather than append to it. Power Monitor keeps its own recorded consumption history separately in `%APPDATA%\PowerMonitor-v3`. Back up the raw CSV separately if you need to retain it. Neither application records consumption while Windows is off.
+
+**5. Remove the custom startup task (optional)**
+
+```powershell
+Unregister-ScheduledTask -TaskName 'HWiNFO Auto Logging' -Confirm:$false
+```
+
+This removes future scheduled launches; it does not stop an already running HWiNFO instance. Disable Power Monitor startup separately from its tray menu.
