@@ -6,3 +6,7 @@ icon_windows_amd64.syso
 __pycache__/
 *.CSV
 *.csv
+
+helper/bin/
+helper/obj/
+helper/payload/sensor-helper.zip

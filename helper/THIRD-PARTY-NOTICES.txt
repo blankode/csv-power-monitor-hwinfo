@@ -1,0 +1,7 @@
+LibreHardwareMonitorLib 0.9.6 is used unmodified under the Mozilla Public License 2.0.
+Copyright LibreHardwareMonitor and contributors.
+Source: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6
+Package: https://www.nuget.org/packages/LibreHardwareMonitorLib/0.9.6
+License: https://www.mozilla.org/MPL/2.0/
+Upstream third-party notices and license texts: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6
+The sensor helper is published with the Microsoft .NET runtime; its notices and licenses are included by the runtime publisher where supplied. NuGet dependency metadata is in SensorHelper.deps.json. The PawnIO driver is not bundled or installed by Power Monitor.

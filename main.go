@@ -29,7 +29,7 @@ var page []byte
 //go:embed icon.ico
 var favicon []byte
 
-const version = "3.4.0"
+const version = "3.5.0"
 
 type Sensor struct {
 	ID    string  `json:"id"`
@@ -84,7 +84,7 @@ type App struct {
 }
 
 func defaults() Config {
-	return Config{Price: 1, Mode: "shared", Extra: 30, Efficiency: 90, Runtime: 24, StaleSeconds: 120}
+	return Config{Price: 1, Mode: "native", Extra: 30, Efficiency: 90, Runtime: 24, StaleSeconds: 120}
 }
 func valid(w float64) bool { return !math.IsNaN(w) && !math.IsInf(w, 0) && w >= 0 && w < 100000 }
 func selection(ss []Sensor) ([]string, bool, string) {
@@ -339,7 +339,12 @@ func (a *App) poll() {
 	var ss []Sensor
 	var t time.Time
 	var e error
-	if c.Mode == "csv" {
+	if c.Mode != "native" {
+		stopNative()
+	}
+	if c.Mode == "native" {
+		ss, t, e = readNative()
+	} else if c.Mode == "csv" {
 		ss, t, e = parseCSV(c.CSV)
 	} else if c.Mode == "libre" {
 		ss, t, e = readLibre()
@@ -358,7 +363,7 @@ func (a *App) poll() {
 		return
 	}
 	if e != nil {
-		if c.Mode == "libre" {
+		if c.Mode == "libre" || c.Mode == "native" {
 			a.last = time.Time{}
 		}
 		// A temporary read error during logging must not erase the last valid reading.
@@ -400,7 +405,7 @@ func (a *App) poll() {
 		a.last = time.Time{}
 		return
 	}
-	if c.Mode == "libre" && changed {
+	if (c.Mode == "libre" || c.Mode == "native") && changed {
 		if err := appendSensorCSV(a.dir, "libre", now, ss); err != nil {
 			a.diagnostic += " | CSV archive write failed: " + err.Error()
 		}
@@ -627,7 +632,7 @@ func main() {
 				return
 			}
 			var c Config
-			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&c) != nil || !valid(c.Price) || !valid(c.Extra) || c.Efficiency < 1 || c.Efficiency > 100 || c.Runtime < 0 || c.Runtime > 24 || c.StaleSeconds < 30 || c.StaleSeconds > 600 || (c.Mode != "shared" && c.Mode != "csv" && c.Mode != "libre") {
+			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&c) != nil || !valid(c.Price) || !valid(c.Extra) || c.Efficiency < 1 || c.Efficiency > 100 || c.Runtime < 0 || c.Runtime > 24 || c.StaleSeconds < 30 || c.StaleSeconds > 600 || (c.Mode != "shared" && c.Mode != "csv" && c.Mode != "libre" && c.Mode != "native") {
 				http.Error(w, "Invalid settings", 400)
 				return
 			}
@@ -710,4 +715,5 @@ func main() {
 	defer cancel()
 	srv.Shutdown(ctx)
 	<-pollDone
+	stopNative()
 }

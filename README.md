@@ -1,7 +1,22 @@
 # CSV Power Monitor for HWiNFO
 <img width="1221" height="1041" alt="image" src="https://github.com/user-attachments/assets/2b6aeb2b-4d95-4578-9ead-6b271b3a8532" />
 
-Portable Windows x64 energy monitor. HWiNFO CSV logging or shared memory supplies component readings; whole-PC wall power is estimated from CPU, GPU and RAM totals, adjustable additional load and PSU efficiency unless a direct system input sensor is available. The local browser dashboard shows watts, RON/kWh, hourly cost, historical usage and forecasts. No cloud telemetry.
+Portable Windows x64 energy monitor. Integrated LibreHardwareMonitor sensors, HWiNFO CSV logging/shared memory or the external LibreHardwareMonitor API supply component readings; whole-PC wall power is estimated from CPU, GPU and RAM totals, adjustable additional load and PSU efficiency unless a direct system input sensor is available. The local browser dashboard shows watts, RON/kWh, hourly cost, historical usage and forecasts. No cloud telemetry.
+
+## v3.5.0 — integrated sensors
+
+Power Monitor integrates the official [LibreHardwareMonitorLib 0.9.6](https://www.nuget.org/packages/LibreHardwareMonitorLib/0.9.6) library directly through a bundled, self-contained Windows x64 .NET sensor helper. The helper is started only when the integrated source is selected, communicates through private standard input/output pipes, reads power sensors only, and is closed when switching source or exiting Power Monitor. No separate monitoring GUI, HTTP server, port 8085, or .NET runtime installation is needed for this mode after building the full executable.
+
+### Using the integrated mode
+
+1. Build the complete executable using the updated `build.ps1`, or obtain a release built with it.
+2. Launch Power Monitor. New installations default to **LibreHardwareMonitor (integrated)**. Existing installations retain their saved source; use **Settings → Data source → LibreHardwareMonitor (integrated) → Apply source / refresh sensors** to switch.
+3. Review the sensor breakdown and CPU/GPU totals. Depending on the hardware, certain readings require administrator privileges and the [official PawnIO driver](https://github.com/namazso/PawnIO). Install that driver manually from its official source if required and run Power Monitor as administrator to test missing sensors. Power Monitor does not install drivers or elevate itself automatically. Do not disable Windows security features. The ordinary tray startup toggle does not grant administrator privileges.
+4. Keep Power Monitor running in the tray. Its integrated reader starts and stops with it. HWiNFO CSV/shared memory and the external LibreHardwareMonitor API remain available as optional sources.
+
+Both LibreHardwareMonitor modes archive their sensor CSVs in the existing monthly `sensor-logs\\libre` directory and contribute to the same history ledger. Switching modes does not reset recorded history. Actual wattage sensor coverage depends on the hardware and driver. GPU package power may not equal GPU board power; the dashboard warns if a total is missing or incomplete. A physical wall power meter remains the reference for actual electricity consumption.
+
+The library is used unmodified under MPL-2.0; its [source and upstream notices](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6) remain available. The build includes the license and third-party notices in the embedded helper archive. The helper is published self-contained, so the resulting PowerMonitor.exe is larger than previous versions. The helper is extracted to a temporary directory on demand and normally removed when it stops.
 
 ## v3.4.0
 
@@ -10,19 +25,19 @@ Portable Windows x64 energy monitor. HWiNFO CSV logging or shared memory supplie
 - Calendar-month, calendar-year and lifetime energy, cost and recorded-hours summaries; monthly CSV export. Older entries already in Power Monitor's history are recovered on startup.
 - Source changes reset source-specific sensor selection but preserve recorded energy and tariff. No duplicate integration across source transitions.
 
-### LibreHardwareMonitor setup
+### External LibreHardwareMonitor setup (optional legacy mode)
 
 1. Download [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases) and extract it to a permanent directory such as `C:\Path\To\LibreHardwareMonitor\`.
 2. Run LibreHardwareMonitor with administrator privileges where needed to expose CPU and GPU power sensors.
 3. Enable **Options → Remote Web Server → Run**, use port **8085**, and restrict its listening interface to the loopback address `127.0.0.1` (where supported). Do not expose the sensor-control API to the network. The current Power Monitor integration expects the local endpoint `http://127.0.0.1:8085/data.json` without authentication.
 4. Enable LibreHardwareMonitor's own Windows startup option if continuous monitoring after sign-in is desired. Keep Power Monitor's tray startup enabled separately.
-5. In Power Monitor, open Settings, choose **LibreHardwareMonitor (local API)**, then Apply source / refresh sensors. Review the CPU and GPU readings and select non-overlapping sensors. GPU board power takes priority; GPU package power is an incomplete fallback when board power is unavailable.
+5. In Power Monitor, open Settings, choose **LibreHardwareMonitor (external local API)**, then Apply source / refresh sensors. Review the CPU and GPU readings and select non-overlapping sensors. GPU board power takes priority; GPU package power is an incomplete fallback when board power is unavailable.
 
-Power Monitor logs power sensors itself, so LibreHardwareMonitor's native CSV logging is not required. The source must remain running. This integration does not bundle or install LibreHardwareMonitor.
+Power Monitor logs power sensors itself, so LibreHardwareMonitor's native CSV logging is not required. The source must remain running. This external API mode does not bundle or install the separate LibreHardwareMonitor GUI; use integrated mode to avoid that dependency.
 
 ### History and CSV compatibility
 
-All three sources contribute to the same persistent `%APPDATA%\PowerMonitor-v3\history.jsonl` energy ledger. Only one selected source is integrated at a time; gaps in readings and source changes are excluded. The rolling 24-hour/7-day/30-day view is retained. The Calendar history table reconstructs months, years and lifetime totals from all saved intervals, not only the most recent 30 days. Cost is recalculated at the current tariff (historical billing rates are not stored). Monthly grouping uses the Windows local timezone.
+All supported sources contribute to the same persistent `%APPDATA%\PowerMonitor-v3\history.jsonl` energy ledger. Only one selected source is integrated at a time; gaps in readings and source changes are excluded. The rolling 24-hour/7-day/30-day view is retained. The Calendar history table reconstructs months, years and lifetime totals from all saved intervals, not only the most recent 30 days. Cost is recalculated at the current tariff (historical billing rates are not stored). Monthly grouping uses the Windows local timezone.
 
 LibreHardwareMonitor raw power-sensor logs are saved automatically in `%APPDATA%\PowerMonitor-v3\sensor-logs\libre\YYYY-MM-<layout>.csv`. For example:
 
@@ -47,17 +62,17 @@ The date, time and wattage header conventions match HWiNFO's CSV parser, but the
 
 ## Build locally (no GitHub Actions)
 
-Install Go 1.23+ and Python 3 with Pillow (`python -m pip install Pillow`). From this directory:
+Install Go 1.23+, Python 3 with Pillow (`python -m pip install Pillow`), and the .NET 8 SDK or newer SDK capable of targeting .NET 8. The build needs internet access to restore the pinned NuGet package, .NET runtime and upstream notices.
+
+From the repository directory on Windows:
 
 ```powershell
-python make_icon.py
-go test ./...
-$env:GOOS = 'windows'
-$env:GOARCH = 'amd64'
-go build -trimpath -ldflags '-s -w -H windowsgui' -o PowerMonitor.exe .
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-Optional local HWiNFO exports used for integration checks are not part of this public repository. Synthetic tests run without them. The generated `icon.ico` and `icon_windows_amd64.syso` must exist before building (the generator creates both).
+The script generates the icon, publishes the self-contained Windows x64 sensor helper, packages it inside the executable, runs the Go tests, builds PowerMonitor.exe and prints its SHA-256 digest. A plain Go-only build without the generated helper archive is not a full integrated-sensor release.
+
+Optional local HWiNFO exports used for integration checks are not part of this public repository. Synthetic tests run without them. Go tests and Windows cross-compilation of the host can be performed without a published helper; the .NET sensor build and physical hardware access must be verified on Windows before publishing a release.
 
 ## Releases and self-updates
 
@@ -66,7 +81,7 @@ Publish a stable GitHub Release tagged `vMAJOR.MINOR.PATCH`, with an asset named
 Example manual release with GitHub CLI (authenticated as repository owner):
 
 ```powershell
-gh release create v3.3.0 .\PowerMonitor.exe --title 'Power Monitor v3.3.0' --notes 'Animated dynamic dashboard redesign'
+gh release create v3.5.0 .\PowerMonitor.exe --title 'Power Monitor v3.5.0' --notes 'Integrated LibreHardwareMonitor sensors'
 ```
 
 ## HWiNFO logging
