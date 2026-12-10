@@ -29,7 +29,7 @@ var page []byte
 //go:embed icon.ico
 var favicon []byte
 
-const version = "3.3.0"
+const version = "3.4.0"
 
 type Sensor struct {
 	ID    string  `json:"id"`
@@ -71,6 +71,7 @@ type App struct {
 	live        bool
 	status      string
 	history     []Sample
+	months      map[string]Stat
 	last        time.Time
 	lastW       float64
 	file        *os.File
@@ -109,25 +110,25 @@ func selection(ss []Sensor) ([]string, bool, string) {
 			}
 		}
 	}
-	for _, s := range ss {
-		n := strings.ToLower(s.Name)
-		g := strings.ToLower(s.Group)
-		if n == "total board power (tbp)" || n == "gpu total board power" || n == "gpu board power" {
+	gpuFallback := false
+	for _, names := range [][]string{{"total board power (tbp)", "gpu total board power", "gpu board power"}, {"total graphics power (tgp)", "gpu package power", "gpu package"}, {"gpu power"}} {
+		for _, sensor := range ss {
+			n := strings.ToLower(sensor.Name)
+			g := strings.ToLower(sensor.Group)
 			key := "gpu:" + g
-			if !seen[key] {
-				ids = append(ids, s.ID)
-				seen[key] = true
-				gpu = true
+			if seen[key] {
+				continue
 			}
-		}
-	}
-	if !gpu {
-		for _, s := range ss {
-			n := strings.ToLower(s.Name)
-			if n == "total graphics power (tgp)" || n == "gpu power" {
-				ids = append(ids, s.ID)
-				gpu = true
-				break
+			for _, name := range names {
+				if n == name {
+					ids = append(ids, sensor.ID)
+					seen[key] = true
+					gpu = true
+					if n == "gpu package power" || n == "gpu package" || n == "gpu power" {
+						gpuFallback = true
+					}
+					break
+				}
 			}
 		}
 	}
@@ -141,6 +142,8 @@ func selection(ss []Sensor) ([]string, bool, string) {
 	warn := ""
 	if !cpu || !gpu {
 		warn = "Missing CPU or GPU total power; estimate may be incomplete"
+	} else if gpuFallback {
+		warn = "GPU board power unavailable; using GPU package/power estimate"
 	}
 	return ids, false, warn
 }
@@ -338,6 +341,8 @@ func (a *App) poll() {
 	var e error
 	if c.Mode == "csv" {
 		ss, t, e = parseCSV(c.CSV)
+	} else if c.Mode == "libre" {
+		ss, t, e = readLibre()
 	} else {
 		ss, t, e = readShared()
 	}
@@ -353,6 +358,9 @@ func (a *App) poll() {
 		return
 	}
 	if e != nil {
+		if c.Mode == "libre" {
+			a.last = time.Time{}
+		}
 		// A temporary read error during logging must not erase the last valid reading.
 		a.diagnostic = "Read retry: " + e.Error()
 		if !a.sampleStamp.IsZero() {
@@ -388,9 +396,14 @@ func (a *App) poll() {
 	a.auto, _, _ = selection(ss)
 	if !live {
 		a.live = false
-		a.status = "Waiting for fresh sensor data; check HWiNFO logging"
+		a.status = "Waiting for fresh sensor data; check selected sensor source"
 		a.last = time.Time{}
 		return
+	}
+	if c.Mode == "libre" && changed {
+		if err := appendSensorCSV(a.dir, "libre", now, ss); err != nil {
+			a.diagnostic += " | CSV archive write failed: " + err.Error()
+		}
 	}
 	if ce != nil {
 		a.live = false
@@ -431,10 +444,19 @@ func (a *App) poll() {
 		}
 		if end > start {
 			p := Sample{start, end, (a.lastW + w) / 2}
-			a.history = append(a.history, p)
 			if a.file != nil {
 				bb, _ := json.Marshal(p)
-				a.file.Write(append(bb, '\n'))
+				if _, err := a.file.Write(append(bb, '\n')); err != nil {
+					a.status = "History write failed: " + err.Error()
+				} else {
+					a.history = append(a.history, p)
+					if a.months == nil {
+						a.months = make(map[string]Stat)
+					}
+					addMonth(a.months, p, time.Local)
+				}
+			} else {
+				a.status = "History storage unavailable"
 			}
 		}
 	}
@@ -520,7 +542,7 @@ func main() {
 	if os.MkdirAll(dir, 0700) != nil {
 		return
 	}
-	a := &App{c: defaults(), dir: dir, done: make(chan struct{}), status: "Waiting for HWiNFO"}
+	a := &App{c: defaults(), dir: dir, done: make(chan struct{}), status: "Waiting for sensor source", months: make(map[string]Stat)}
 	if b, e := os.ReadFile(filepath.Join(dir, "settings.json")); e == nil {
 		json.Unmarshal(b, &a.c)
 	} else {
@@ -557,8 +579,11 @@ func main() {
 		cut := time.Now().Add(-30 * 24 * time.Hour).UnixMilli()
 		for sc.Scan() {
 			var p Sample
-			if json.Unmarshal(sc.Bytes(), &p) == nil && p.End >= cut && p.End > p.Start && valid(p.Watts) {
-				a.history = append(a.history, p)
+			if json.Unmarshal(sc.Bytes(), &p) == nil && p.End > p.Start && valid(p.Watts) {
+				addMonth(a.months, p, time.Local)
+				if p.End >= cut {
+					a.history = append(a.history, p)
+				}
 			}
 		}
 		f.Close()
@@ -595,19 +620,23 @@ func main() {
 			defer a.mu.Unlock()
 			st, ch := stats(a.history, time.Now().UnixMilli(), a.c.Price)
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]any{"config": a.c, "live": a.live, "status": a.status, "watts": a.watts, "raw": a.raw, "sensors": a.sensors, "auto": a.auto, "breakdown": a.breakdown, "stats": st, "chart": ch, "dataDir": dir, "version": version, "diagnostic": a.diagnostic})
+			json.NewEncoder(w).Encode(map[string]any{"config": a.c, "live": a.live, "status": a.status, "watts": a.watts, "raw": a.raw, "sensors": a.sensors, "auto": a.auto, "breakdown": a.breakdown, "stats": st, "chart": ch, "calendar": calendar(a.months, a.c.Price), "dataDir": dir, "version": version, "diagnostic": a.diagnostic})
 		case "settings":
 			if r.Method != "POST" {
 				http.Error(w, "Method", 405)
 				return
 			}
 			var c Config
-			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&c) != nil || !valid(c.Price) || !valid(c.Extra) || c.Efficiency < 1 || c.Efficiency > 100 || c.Runtime < 0 || c.Runtime > 24 || c.StaleSeconds < 30 || c.StaleSeconds > 600 || (c.Mode != "shared" && c.Mode != "csv") {
+			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&c) != nil || !valid(c.Price) || !valid(c.Extra) || c.Efficiency < 1 || c.Efficiency > 100 || c.Runtime < 0 || c.Runtime > 24 || c.StaleSeconds < 30 || c.StaleSeconds > 600 || (c.Mode != "shared" && c.Mode != "csv" && c.Mode != "libre") {
 				http.Error(w, "Invalid settings", 400)
 				return
 			}
 			a.mu.Lock()
 			old := a.c
+			if old.Mode != c.Mode || (c.Mode == "csv" && old.CSV != c.CSV) {
+				c.Selected = nil
+				c.Wall = false
+			}
 			a.c = c
 			if e := a.save(); e != nil {
 				a.c = old
@@ -627,6 +656,17 @@ func main() {
 			}
 			w.Write([]byte("OK"))
 			go func() { time.Sleep(100 * time.Millisecond); a.stop() }()
+		case "export-months":
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			w.Header().Set("Content-Type", "text/csv")
+			w.Header().Set("Content-Disposition", "attachment; filename=power-monthly-history.csv")
+			cw := csv.NewWriter(w)
+			cw.Write([]string{"Month", "kWh", "Cost at current tariff RON", "Recorded hours", "Average W", "Peak interval avg W"})
+			for _, p := range calendar(a.months, a.c.Price).Months {
+				cw.Write([]string{p.Period, fmt.Sprintf("%.8f", p.Energy), fmt.Sprintf("%.4f", p.Cost), fmt.Sprintf("%.4f", p.Hours), fmt.Sprintf("%.2f", p.Avg), fmt.Sprintf("%.2f", p.Peak)})
+			}
+			cw.Flush()
 		case "export":
 			a.mu.Lock()
 			defer a.mu.Unlock()

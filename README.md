@@ -3,6 +3,36 @@
 
 Portable Windows x64 energy monitor. HWiNFO CSV logging or shared memory supplies component readings; whole-PC wall power is estimated from CPU, GPU and RAM totals, adjustable additional load and PSU efficiency unless a direct system input sensor is available. The local browser dashboard shows watts, RON/kWh, hourly cost, historical usage and forecasts. No cloud telemetry.
 
+## v3.4.0
+
+- LibreHardwareMonitor local read-only sensor API support alongside both HWiNFO sources.
+- Automatic power-sensor CSV logging in HWiNFO-compatible format, with separate files for each calendar month and sensor layout.
+- Calendar-month, calendar-year and lifetime energy, cost and recorded-hours summaries; monthly CSV export. Older entries already in Power Monitor's history are recovered on startup.
+- Source changes reset source-specific sensor selection but preserve recorded energy and tariff. No duplicate integration across source transitions.
+
+### LibreHardwareMonitor setup
+
+1. Download [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases) and extract it to a permanent directory such as `C:\Path\To\LibreHardwareMonitor\`.
+2. Run LibreHardwareMonitor with administrator privileges where needed to expose CPU and GPU power sensors.
+3. Enable **Options → Remote Web Server → Run**, use port **8085**, and restrict its listening interface to the loopback address `127.0.0.1` (where supported). Do not expose the sensor-control API to the network. The current Power Monitor integration expects the local endpoint `http://127.0.0.1:8085/data.json` without authentication.
+4. Enable LibreHardwareMonitor's own Windows startup option if continuous monitoring after sign-in is desired. Keep Power Monitor's tray startup enabled separately.
+5. In Power Monitor, open Settings, choose **LibreHardwareMonitor (local API)**, then Apply source / refresh sensors. Review the CPU and GPU readings and select non-overlapping sensors. GPU board power takes priority; GPU package power is an incomplete fallback when board power is unavailable.
+
+Power Monitor logs power sensors itself, so LibreHardwareMonitor's native CSV logging is not required. The source must remain running. This integration does not bundle or install LibreHardwareMonitor.
+
+### History and CSV compatibility
+
+All three sources contribute to the same persistent `%APPDATA%\PowerMonitor-v3\history.jsonl` energy ledger. Only one selected source is integrated at a time; gaps in readings and source changes are excluded. The rolling 24-hour/7-day/30-day view is retained. The Calendar history table reconstructs months, years and lifetime totals from all saved intervals, not only the most recent 30 days. Cost is recalculated at the current tariff (historical billing rates are not stored). Monthly grouping uses the Windows local timezone.
+
+LibreHardwareMonitor raw power-sensor logs are saved automatically in `%APPDATA%\PowerMonitor-v3\sensor-logs\libre\YYYY-MM-<layout>.csv`. For example:
+
+```csv
+Date,Time,CPU Package Power [W],GPU Total Board Power [W]
+01.12.2026,12:00:00.000,70.000,180.000
+```
+
+The date, time and wattage header conventions match HWiNFO's CSV parser, but the available sensors and column order may differ. The app creates a new file when the month or sensor layout changes; it never appends LibreHardwareMonitor rows to HWiNFO's own CSV. Existing Power Monitor history is preserved, but previously unrecorded external CSV files are not automatically imported. Raw logs are retained and can grow over time; back up or archive older raw CSV files as needed. The energy ledger is separate from the raw CSV archive. Sensor timestamps for the LibreHardwareMonitor API are based on successful local fetches; the endpoint does not expose a per-sample timestamp.
+
 ## v3.3.0
 
 - Redesigned, animated dashboard: live power gauge that shifts colour with load (teal → amber → red), counting numbers, live sparkline, animated 24-hour chart with hover tooltips, animated component breakdown bars, staggered card entrance, slow aurora background and smooth settings panel. The browser tab title shows current watts. Respects the system "reduce motion" setting.

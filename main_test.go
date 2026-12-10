@@ -154,7 +154,12 @@ func TestNoDuplicateRecording(t *testing.T) {
 	c := defaults()
 	c.Mode = "csv"
 	c.CSV = p
-	a := &App{c: c}
+	f, err := os.OpenFile(filepath.Join(t.TempDir(), "history.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	a := &App{c: c, file: f}
 	a.poll()
 	a.poll()
 	if len(a.history) != 0 || !a.live {
