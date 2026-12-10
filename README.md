@@ -1,4 +1,5 @@
 # CSV Power Monitor for HWiNFO
+<img width="1221" height="1041" alt="image" src="https://github.com/user-attachments/assets/2b6aeb2b-4d95-4578-9ead-6b271b3a8532" />
 
 Portable Windows x64 energy monitor. HWiNFO CSV logging or shared memory supplies component readings; whole-PC wall power is estimated from CPU, GPU and RAM totals, adjustable additional load and PSU efficiency unless a direct system input sensor is available. The local browser dashboard shows watts, RON/kWh, hourly cost, historical usage and forecasts. No cloud telemetry.
 
