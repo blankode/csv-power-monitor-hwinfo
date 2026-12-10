@@ -29,7 +29,7 @@ var page []byte
 //go:embed icon.ico
 var favicon []byte
 
-const version = "3.6.2"
+const version = "3.6.3"
 
 type Sensor struct {
 	ID    string  `json:"id"`
@@ -151,7 +151,7 @@ func selection(ss []Sensor) ([]string, bool, string) {
 	} else if gpuFallback {
 		warn = "GPU board power not separately identified; using reported GPU power"
 	} else if amdAmbiguous {
-		warn = "Live · AMD GPU reported power (board/package scope unverified)"
+		warn = amdPowerScopeNote
 	}
 	return ids, false, warn
 }
@@ -473,9 +473,16 @@ func (a *App) poll() {
 	a.breakdown = b
 	a.live = true
 	a.status = "Live"
+	// Keep the measurement limitation in diagnostics, including manual selections.
+	for _, sensor := range b {
+		if isAMDPackagePower(sensor) {
+			a.diagnostic += " | " + amdPowerScopeNote
+			break
+		}
+	}
 	if len(c.Selected) == 0 {
 		_, _, warn := selection(ss)
-		if warn != "" {
+		if warn != "" && warn != amdPowerScopeNote {
 			a.status = warn
 		}
 	}

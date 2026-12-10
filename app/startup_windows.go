@@ -3,11 +3,15 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 )
 
 func isElevated() bool {
@@ -56,6 +60,7 @@ switch ($env:PM_STARTUP_ACTION) {
  }
  default { throw 'Invalid startup action' }
 }`
+
 func elevatedStartup(action string) (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -65,7 +70,11 @@ func elevatedStartup(action string) (string, error) {
 		return "", errors.New("Exit Power Monitor and run it as administrator to change elevated startup.")
 	}
 	ps := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-	cmd := hiddenCommand(ps, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", elevatedTaskScript)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, ps, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", elevatedTaskScript)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Env = append(os.Environ(), "PM_STARTUP_ACTION="+action, "PM_STARTUP_EXE="+exe)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

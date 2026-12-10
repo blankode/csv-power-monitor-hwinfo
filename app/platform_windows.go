@@ -155,6 +155,7 @@ const stopEvent = 0x8002
 func runTray(url string, done <-chan struct{}, stop func(), dir string, isNative func() bool) {
 	cleanupHelpers()
 	checkUpdate := updateController(dir, done, stop)
+	startup := newStartupWorker(done, 5*time.Minute, func() (string, error) { return elevatedStartup("query") })
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	instance, _, _ := k("GetModuleHandleW").Call(0)
@@ -195,20 +196,28 @@ func runTray(url string, done <-chan struct{}, stop func(), dir string, isNative
 					if startupEnabled() {
 						bootFlag = 8
 					}
+					if startup.pending.Load() {
+						bootFlag |= 1
+					}
 					if updateEnabled(dir) {
 						updateFlag = 8
 					}
 					u("AppendMenuW").Call(menu, bootFlag, 3, ptr(wide("Start on boot (at sign-in)")))
 					var elevatedFlag uintptr
 					elevatedLabel := "Start on boot as administrator..."
-					if elevated, err := elevatedStartup("query"); err == nil {
-						if elevated == "enabled" {
-							elevatedFlag = 8
-						} else if elevated == "registered" {
-							elevatedLabel = "Repair elevated startup..."
-						}
-					} else {
+					switch startup.status() {
+					case "enabled":
+						elevatedFlag = 8
+					case "registered":
+						elevatedLabel = "Repair elevated startup..."
+					case "checking":
+						elevatedLabel = "Elevated startup (checking...)"
+					case "unavailable":
 						elevatedLabel = "Elevated startup (status unavailable)..."
+					}
+					if startup.pending.Load() {
+						elevatedFlag |= 1
+						elevatedLabel = "Elevated startup (working...)"
 					}
 					u("AppendMenuW").Call(menu, elevatedFlag, 8, ptr(wide(elevatedLabel)))
 					u("AppendMenuW").Call(menu, updateFlag, 4, ptr(wide("Automatically install updates")))
@@ -240,7 +249,7 @@ func runTray(url string, done <-chan struct{}, stop func(), dir string, isNative
 					} else if cmd == 2 {
 						stop()
 					} else if cmd == 3 {
-						toggleNormalStartup()
+						startup.submit(toggleNormalStartup)
 					} else if cmd == 4 {
 						enable := !updateEnabled(dir)
 						if e := setUpdateEnabled(dir, enable); e != nil {
@@ -255,7 +264,7 @@ func runTray(url string, done <-chan struct{}, stop func(), dir string, isNative
 					} else if cmd == 7 {
 						openDataFolder(dir)
 					} else if cmd == 8 {
-						toggleElevatedStartup()
+						startup.submit(toggleElevatedStartup)
 					}
 				}
 			case 0x203:

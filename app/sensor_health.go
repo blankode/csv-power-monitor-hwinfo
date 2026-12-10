@@ -16,6 +16,8 @@ func isAMDPackagePower(s Sensor) bool {
 			strings.HasPrefix(id, "libre:/gpu-amd/") || strings.HasPrefix(id, "libre:/atigpu/"))
 }
 
+const amdPowerScopeNote = "AMD GPU driver-reported power; board/package scope unverified"
+
 type cpuPowerHealth struct {
 	zeroSince time.Time
 }
