@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/csv"
 	"math"
 	"os"
 	"path/filepath"
@@ -51,14 +52,44 @@ func TestLibreCSVCompatibility(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	f.WriteString("partial")
-	f.Close()
+	if _, e := f.WriteString("partial"); e != nil {
+		f.Close()
+		t.Fatal(e)
+	}
+	if e := f.Close(); e != nil {
+		t.Fatal(e)
+	}
 	if e := appendSensorCSV(dir, "libre", stamp.Add(2*time.Second), ss); e != nil {
 		t.Fatal(e)
 	}
 	got, ts, e = parseCSV(paths[0])
 	if e != nil || len(got) != 2 || !ts.Equal(stamp.Add(2*time.Second)) {
 		t.Fatalf("repair %v %v %v", got, ts, e)
+	}
+	// Verify repair did not overwrite either of the previously complete rows.
+	data, e := os.ReadFile(paths[0])
+	if e != nil {
+		t.Fatal(e)
+	}
+	rows, e := csv.NewReader(strings.NewReader(string(data))).ReadAll()
+	if e != nil || len(rows) != 4 {
+		t.Fatalf("expected header plus three complete rows: %v %v", rows, e)
+	}
+	for i := 1; i < len(rows); i++ {
+		if rows[i][1] != stamp.Add(time.Duration(i-1)*time.Second).Format("15:04:05.000") {
+			t.Fatalf("previous row overwritten: %v", rows)
+		}
+	}
+	// A crash during the very first header must also be recoverable.
+	if e := os.WriteFile(paths[0], []byte("Date,Ti"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e := appendSensorCSV(dir, "libre", stamp.Add(3*time.Second), ss); e != nil {
+		t.Fatal(e)
+	}
+	got, ts, e = parseCSV(paths[0])
+	if e != nil || len(got) != 2 || !ts.Equal(stamp.Add(3*time.Second)) {
+		t.Fatalf("header repair %v %v %v", got, ts, e)
 	}
 	if e := appendSensorCSV(dir, "libre", stamp.Add(3*time.Second), ss[:1]); e != nil {
 		t.Fatal(e)

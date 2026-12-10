@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/csv"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -42,7 +43,10 @@ func appendSensorCSV(dir, source string, stamp time.Time, ss []Sensor) error {
 		return e
 	}
 	path := filepath.Join(folder, fmt.Sprintf("%s-%x.csv", stamp.Format("2006-01"), hash[:8]))
-	f, e := os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0600)
+	// Windows opens append-only handles without the write-data permission
+	// required by SetEndOfFile (Truncate). This archive has one writer, so
+	// open for regular read/write and explicitly seek to the repaired EOF.
+	f, e := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
 	if e != nil {
 		return e
 	}
@@ -51,8 +55,7 @@ func appendSensorCSV(dir, source string, stamp time.Time, ss []Sensor) error {
 	if e != nil {
 		return e
 	}
-	w := csv.NewWriter(f)
-	w.UseCRLF = true
+	needsHeader := fi.Size() == 0
 	if fi.Size() > 0 {
 		// Repair a torn final write before appending, without changing valid rows.
 		var last [1]byte
@@ -72,14 +75,18 @@ func appendSensorCSV(dir, source string, stamp time.Time, ss []Sensor) error {
 			if e = f.Truncate(pos + 1); e != nil {
 				return e
 			}
-			if pos < 0 {
-				if e = w.Write(header); e != nil {
-					return e
-				}
-			}
+			needsHeader = pos < 0
 		}
-	} else if e = w.Write(header); e != nil {
+	}
+	if _, e = f.Seek(0, io.SeekEnd); e != nil {
 		return e
+	}
+	w := csv.NewWriter(f)
+	w.UseCRLF = true
+	if needsHeader {
+		if e = w.Write(header); e != nil {
+			return e
+		}
 	}
 	if e = w.Write(row); e != nil {
 		return e
