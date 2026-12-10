@@ -29,7 +29,7 @@ var page []byte
 //go:embed icon.ico
 var favicon []byte
 
-const version = "3.6.1"
+const version = "3.6.2"
 
 type Sensor struct {
 	ID    string  `json:"id"`
@@ -61,27 +61,28 @@ type Stat struct {
 	Peak   float64 `json:"peak"`
 }
 type App struct {
-	mu          sync.Mutex
-	c           Config
-	dir         string
-	sensors     []Sensor
-	auto        []string
-	breakdown   []Sensor
-	raw, watts  float64
-	live        bool
-	status      string
-	history     []Sample
-	months      map[string]Stat
-	last        time.Time
-	lastW       float64
-	file        *os.File
-	done        chan struct{}
-	once        sync.Once
-	freshness   freshness
-	observedAt  time.Time
-	sampleStamp time.Time
-	diagnostic  string
-	cpuHealth   cpuPowerHealth
+	mu           sync.Mutex
+	c            Config
+	dir          string
+	sensors      []Sensor
+	auto         []string
+	breakdown    []Sensor
+	raw, watts   float64
+	live         bool
+	status       string
+	history      []Sample
+	months       map[string]Stat
+	last         time.Time
+	lastW        float64
+	file         *os.File
+	done         chan struct{}
+	once         sync.Once
+	freshness    freshness
+	observedAt   time.Time
+	sampleStamp  time.Time
+	diagnostic   string
+	cpuHealth    cpuPowerHealth
+	libreArchive libreArchive
 }
 
 func defaults() Config {
@@ -436,8 +437,14 @@ func (a *App) poll() {
 		return
 	}
 	if (c.Mode == "libre" || c.Mode == "native") && changed {
-		if err := appendSensorCSV(a.dir, "libre", now, ss); err != nil {
+		path, err := writeSensorCSV(a.dir, "libre", now, ss)
+		if err != nil {
+			a.libreArchive.setPath("")
+			a.libreArchive.writeError = err.Error()
 			a.diagnostic += " | CSV archive write failed: " + err.Error()
+		} else {
+			a.libreArchive.setPath(path)
+			a.libreArchive.writeError = ""
 		}
 	}
 	if ce != nil {
@@ -670,7 +677,7 @@ func main() {
 			defer a.mu.Unlock()
 			st, ch := stats(a.history, time.Now().UnixMilli(), a.c.Price)
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]any{"config": a.c, "live": a.live, "status": a.status, "watts": a.watts, "raw": a.raw, "sensors": a.sensors, "auto": a.auto, "breakdown": a.breakdown, "stats": st, "chart": ch, "calendar": calendar(a.months, a.c.Price), "dataDir": dir, "version": version, "diagnostic": a.diagnostic, "accessStatus": hardwareAccessStatus(a.c.Mode)})
+			json.NewEncoder(w).Encode(map[string]any{"config": a.c, "live": a.live, "status": a.status, "watts": a.watts, "raw": a.raw, "sensors": a.sensors, "auto": a.auto, "breakdown": a.breakdown, "stats": st, "chart": ch, "calendar": calendar(a.months, a.c.Price), "dataDir": dir, "version": version, "diagnostic": a.diagnostic, "accessStatus": hardwareAccessStatus(a.c.Mode), "libreCSV": a.libreArchive.info(a.c.Mode)})
 		case "settings":
 			if r.Method != "POST" {
 				http.Error(w, "Method", 405)
@@ -691,6 +698,12 @@ func main() {
 			if e := a.save(); e != nil {
 				a.c = old
 				http.Error(w, e.Error(), 500)
+				a.mu.Unlock()
+				return
+			}
+			if old.Mode != c.Mode {
+				a.libreArchive.setPath("")
+				a.libreArchive.writeError = ""
 			}
 			if old.Mode != c.Mode || old.CSV != c.CSV || old.StaleSeconds != c.StaleSeconds || old.Extra != c.Extra || old.Efficiency != c.Efficiency || old.Wall != c.Wall || strings.Join(old.Selected, ",") != strings.Join(c.Selected, ",") {
 				a.last = time.Time{}
@@ -700,6 +713,8 @@ func main() {
 				a.live = false
 			}
 			a.mu.Unlock()
+		case "reset-libre-csv":
+			a.resetLibreCSV(w, r)
 		case "exit":
 			if r.Method != "POST" {
 				http.Error(w, "Method", 405)

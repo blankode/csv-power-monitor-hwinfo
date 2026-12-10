@@ -1,6 +1,6 @@
 # Power Monitor
 
-**v3.6.1 · Windows x64**
+**v3.6.2 · Windows x64**
 
 [Download latest release](https://github.com/blankode/csv-power-monitor-hwinfo/releases/latest)
 
@@ -49,7 +49,7 @@ Use **Check for updates now** in the existing tray menu, or enable automatic upd
 
 Existing installations keep their selected sensor source. To use the new built-in monitor, open **Settings → Data source → LibreHardwareMonitor (integrated) → Apply source / refresh sensors** and complete PawnIO setup if prompted.
 
-If an automatic update fails, exit Power Monitor and replace the old executable manually in the same location. Keep a backup of the existing executable and data directory. Direct update compatibility is supported by the v3.3.0 updater, but the complete v3.6.1 Windows build and in-place upgrade should be smoke-tested before publication.
+If an automatic update fails, exit Power Monitor and replace the old executable manually in the same location. Keep a backup of the existing executable and data directory. Direct update compatibility is supported by the v3.3.0 updater, but the complete v3.6.2 Windows build and in-place upgrade should be smoke-tested before publication.
 
 ## Data and accuracy
 
@@ -60,6 +60,8 @@ settings.json
 history.jsonl
 sensor-logs/libre/YYYY-MM-<layout>.csv
 ```
+
+**CSV controls:** In Settings, both LibreHardwareMonitor modes show the exact current raw CSV path, live file size in MB and bytes, and a Copy path button. Reset CSV file requires confirmation and permanently removes only the currently active raw archive; logging automatically recreates it on the next successful sample. Previous monthly/layout archives, calculated consumption history and settings are unaffected. Close other programs holding the CSV open if Windows refuses deletion.
 
 Changing sensor sources preserves recorded consumption. Monthly LibreHardwareMonitor CSVs use HWiNFO-compatible date, time and wattage headers. The energy ledger is separate from the raw logs; previously unrecorded external CSVs are not automatically imported. Historical costs are recalculated using the current tariff, and periods without readings are not counted as measured consumption.
 
@@ -80,7 +82,7 @@ The build generates icons, publishes the self-contained sensor helper, embeds it
 
 ## Publishing a release
 
-Build and test the full executable on Windows first, including integrated readings, PawnIO installation and a direct upgrade from v3.3.0. Publish a stable GitHub Release tagged `v3.6.1` with the exact asset name `PowerMonitor.exe`.
+Build and test the full executable on Windows first, including integrated readings, PawnIO installation and a direct upgrade from v3.3.0. Publish a stable GitHub Release tagged `v3.6.2` with the exact asset name `PowerMonitor.exe`.
 
 ```powershell
 # Verify the binary is within the existing updater's 100 MiB limit.
@@ -88,7 +90,7 @@ if ((Get-Item .\dist\PowerMonitor.exe).Length -gt 100MB) {
     throw 'Release exceeds the v3.3.0 updater size limit.'
 }
 Get-FileHash .\dist\PowerMonitor.exe -Algorithm SHA256
-gh release create v3.6.1 .\dist\PowerMonitor.exe --title 'Power Monitor v3.6.1' --notes 'Integrated hardware monitoring, long-term history and PawnIO setup' --latest
+gh release create v3.6.2 .\dist\PowerMonitor.exe --title 'Power Monitor v3.6.2' --notes 'Integrated hardware monitoring, long-term history and PawnIO setup' --latest
 ```
 
 The updater requires a valid GitHub SHA-256 asset digest, a user-writable executable location and a download that completes within its 90-second timeout. Automatic checks run at startup and every six hours when enabled. No GitHub Actions are required.
