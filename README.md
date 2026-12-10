@@ -49,7 +49,17 @@ Automatic sensor logging through command-line arguments requires a licensed HWiN
 
 **1. Configure HWiNFO**
 
-- Enable Sensors-only mode, Minimize Sensors on Startup and Minimize Sensors instead of Closing.
+HWiNFO should start with its Sensors window visible so that you can inspect readings whenever needed, while CSV logging continues in the background.
+
+| HWiNFO setting | Recommended value |
+| --- | --- |
+| Sensors-only | Enabled |
+| Minimize Sensors on Startup | **Disabled** |
+| Minimize Sensors instead of Closing | Enabled |
+| Minimize to Tray | Enabled |
+| Auto Start | Disabled when using the separate scheduled task |
+
+You can minimize HWiNFO to the notification area and reopen its Sensors window from the tray without interrupting logging.
 - Disable HWiNFO's built-in Auto Start if creating the separate scheduled task below. Otherwise, two startup mechanisms may race and HWiNFO may start without the logging arguments.
 - Alternatively, keep built-in Auto Start and edit the existing HWiNFO task in Windows Task Scheduler to use the logging arguments below. Do not configure both tasks.
 
@@ -89,7 +99,7 @@ Register-ScheduledTask -TaskName $taskName `
     -Principal $principal -Force
 ```
 
-This runs HWiNFO at user sign-in (not before login), with elevated privileges and no recurring UAC prompt for an administrator account. The 5-second polling interval (`-poll_rate=5000`) is a reasonable default for continuous power monitoring with less polling and disk-write overhead than a 2-second interval. Use `2000` if finer sampling is preferred. Actual overhead depends on the hardware and enabled sensors.
+This runs HWiNFO at user sign-in (not before login), in the interactive desktop session, with elevated privileges and no recurring UAC prompt for an administrator account. In Task Scheduler, the corresponding security option is **Run only when user is logged on**. The Sensors window should be visible when the minimization-on-startup option is disabled. The 5-second polling interval (`-poll_rate=5000`) is a reasonable default for continuous power monitoring with less polling and disk-write overhead than a 2-second interval. Use `2000` if finer sampling is preferred. Actual overhead depends on the hardware and enabled sensors.
 
 For installations that require the dedicated HWiNFO launcher, use the supported launcher or batch entry point that forwards the command-line arguments. See [HWiNFO's startup guidance](https://www.hwinfo.com/forum/threads/auto-logging-save-to-file.10641/). The filename must immediately follow `-l`, as in `-l"C:\Path\To\Logs\Hwinfostatistics.CSV"` ([author's example](https://hwinfo.com/forum/threads/auto-logging-to-a-specific-drive-and-csv.10469/)). Keep the default CSV format.
 
@@ -106,6 +116,31 @@ Get-ScheduledTaskInfo -TaskName 'HWiNFO Auto Logging'
 $csv = 'C:\Path\To\Logs\Hwinfostatistics.CSV'
 Get-Content -LiteralPath $csv -Tail 1 -Wait
 ```
+
+#### Troubleshooting: HWiNFO does not open a window
+
+A successful `Start-ScheduledTask` command does not guarantee that the application launched successfully. Check the task result, process and configured action:
+
+```powershell
+Get-ScheduledTaskInfo -TaskName 'HWiNFO Auto Logging' | Format-List *
+Get-Process HWiNFO* -ErrorAction SilentlyContinue
+(Get-ScheduledTask -TaskName 'HWiNFO Auto Logging').Actions | Format-List *
+```
+
+If the task already exists but was configured to run non-interactively, update its principal from an elevated PowerShell session under the intended Windows account. There is no need to recreate the task or change the CSV path:
+
+```powershell
+$principal = New-ScheduledTaskPrincipal `
+    -UserId "$env:USERDOMAIN\$env:USERNAME" `
+    -LogonType Interactive `
+    -RunLevel Highest
+
+Set-ScheduledTask -TaskName 'HWiNFO Auto Logging' -Principal $principal
+```
+
+Exit the existing HWiNFO instance, ensure **Minimize Sensors on Startup** is disabled, then retry `Start-ScheduledTask -TaskName 'HWiNFO Auto Logging'`. If it still does not launch, inspect `LastTaskResult`, confirm the executable or launcher path and logging arguments, and verify that the HWiNFO Pro license is active.
+
+Power Monitor's own silent startup is independent of HWiNFO: Power Monitor can remain in the tray while HWiNFO displays its Sensors window.
 
 **4. Configure Power Monitor**
 
