@@ -14,3 +14,5 @@ func singleInstance() (func(), bool)                                            
 func runTray(url string, done <-chan struct{}, stop func(), dir string, isNative func() bool) { <-done }
 
 func handleUpdateHelper() bool { return false }
+
+func hardwareAccessStatus(mode string) string { return "Hardware access: Windows required for integrated sensors" }

@@ -29,7 +29,7 @@ var page []byte
 //go:embed icon.ico
 var favicon []byte
 
-const version = "3.6.0"
+const version = "3.6.1"
 
 type Sensor struct {
 	ID    string  `json:"id"`
@@ -81,6 +81,7 @@ type App struct {
 	observedAt  time.Time
 	sampleStamp time.Time
 	diagnostic  string
+	cpuHealth   cpuPowerHealth
 }
 
 func defaults() Config {
@@ -110,7 +111,7 @@ func selection(ss []Sensor) ([]string, bool, string) {
 			}
 		}
 	}
-	gpuFallback := false
+	gpuFallback, amdAmbiguous := false, false
 	for _, names := range [][]string{{"total board power (tbp)", "gpu total board power", "gpu board power"}, {"total graphics power (tgp)", "gpu package power", "gpu package"}, {"gpu power"}} {
 		for _, sensor := range ss {
 			n := strings.ToLower(sensor.Name)
@@ -125,7 +126,11 @@ func selection(ss []Sensor) ([]string, bool, string) {
 					seen[key] = true
 					gpu = true
 					if n == "gpu package power" || n == "gpu package" || n == "gpu power" {
-						gpuFallback = true
+						if isAMDPackagePower(sensor) {
+							amdAmbiguous = true
+						} else {
+							gpuFallback = true
+						}
 					}
 					break
 				}
@@ -143,7 +148,9 @@ func selection(ss []Sensor) ([]string, bool, string) {
 	if !cpu || !gpu {
 		warn = "Missing CPU or GPU total power; estimate may be incomplete"
 	} else if gpuFallback {
-		warn = "GPU board power unavailable; using GPU package/power estimate"
+		warn = "GPU board power not separately identified; using reported GPU power"
+	} else if amdAmbiguous {
+		warn = "Live · AMD GPU reported power (board/package scope unverified)"
 	}
 	return ids, false, warn
 }
@@ -381,9 +388,11 @@ func (a *App) poll() {
 		a.live = false
 		a.last = time.Time{}
 		a.freshness = freshness{}
+		a.cpuHealth = cpuPowerHealth{}
 		return
 	}
 	if e != nil {
+		a.cpuHealth = cpuPowerHealth{}
 		if c.Mode == "libre" || c.Mode == "native" {
 			a.last = time.Time{}
 		}
@@ -432,10 +441,25 @@ func (a *App) poll() {
 		}
 	}
 	if ce != nil {
+		a.cpuHealth = cpuPowerHealth{}
 		a.live = false
 		a.status = ce.Error()
 		a.last = time.Time{}
 		return
+	}
+	// Do not integrate a known-invalid CPU interval into long-term energy.
+	// Keep raw readings in the archive and settings sensor list for diagnosis.
+	if c.Mode == "native" || c.Mode == "libre" {
+		if reason := a.cpuHealth.check(c, ss, b, now); reason != "" {
+			a.raw, a.watts, a.breakdown = raw, w, b
+			a.live = false
+			a.status = reason
+			a.diagnostic += " | Consumption recording paused; raw sensor CSV retained"
+			a.last = time.Time{}
+			return
+		}
+	} else {
+		a.cpuHealth = cpuPowerHealth{}
 	}
 	a.raw = raw
 	a.watts = w
@@ -646,7 +670,7 @@ func main() {
 			defer a.mu.Unlock()
 			st, ch := stats(a.history, time.Now().UnixMilli(), a.c.Price)
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]any{"config": a.c, "live": a.live, "status": a.status, "watts": a.watts, "raw": a.raw, "sensors": a.sensors, "auto": a.auto, "breakdown": a.breakdown, "stats": st, "chart": ch, "calendar": calendar(a.months, a.c.Price), "dataDir": dir, "version": version, "diagnostic": a.diagnostic})
+			json.NewEncoder(w).Encode(map[string]any{"config": a.c, "live": a.live, "status": a.status, "watts": a.watts, "raw": a.raw, "sensors": a.sensors, "auto": a.auto, "breakdown": a.breakdown, "stats": st, "chart": ch, "calendar": calendar(a.months, a.c.Price), "dataDir": dir, "version": version, "diagnostic": a.diagnostic, "accessStatus": hardwareAccessStatus(a.c.Mode)})
 		case "settings":
 			if r.Method != "POST" {
 				http.Error(w, "Method", 405)
@@ -671,6 +695,7 @@ func main() {
 			if old.Mode != c.Mode || old.CSV != c.CSV || old.StaleSeconds != c.StaleSeconds || old.Extra != c.Extra || old.Efficiency != c.Efficiency || old.Wall != c.Wall || strings.Join(old.Selected, ",") != strings.Join(c.Selected, ",") {
 				a.last = time.Time{}
 				a.freshness = freshness{}
+				a.cpuHealth = cpuPowerHealth{}
 				a.diagnostic = "Waiting for selected source"
 				a.live = false
 			}

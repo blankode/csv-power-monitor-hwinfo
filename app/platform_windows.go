@@ -188,6 +188,7 @@ func runTray(url string, done <-chan struct{}, stop func(), dir string, isNative
 				menu, _, _ := u("CreatePopupMenu").Call()
 				if menu != 0 {
 					u("AppendMenuW").Call(menu, 0, 1, ptr(wide("Open overview")))
+					u("AppendMenuW").Call(menu, 0, 7, ptr(wide("Open data folder")))
 					u("SetMenuDefaultItem").Call(menu, 1, 0)
 					u("AppendMenuW").Call(menu, 0x800, 0, 0)
 					var bootFlag, updateFlag uintptr
@@ -198,9 +199,26 @@ func runTray(url string, done <-chan struct{}, stop func(), dir string, isNative
 						updateFlag = 8
 					}
 					u("AppendMenuW").Call(menu, bootFlag, 3, ptr(wide("Start on boot (at sign-in)")))
+					var elevatedFlag uintptr
+					elevatedLabel := "Start on boot as administrator..."
+					if elevated, err := elevatedStartup("query"); err == nil {
+						if elevated == "enabled" {
+							elevatedFlag = 8
+						} else if elevated == "registered" {
+							elevatedLabel = "Repair elevated startup..."
+						}
+					} else {
+						elevatedLabel = "Elevated startup (status unavailable)..."
+					}
+					u("AppendMenuW").Call(menu, elevatedFlag, 8, ptr(wide(elevatedLabel)))
 					u("AppendMenuW").Call(menu, updateFlag, 4, ptr(wide("Automatically install updates")))
 					u("AppendMenuW").Call(menu, 0, 5, ptr(wide("Check for updates now")))
 					u("AppendMenuW").Call(menu, 0x800, 0, 0)
+					access := "Privileges: standard user"
+					if isElevated() {
+						access = "Privileges: administrator"
+					}
+					u("AppendMenuW").Call(menu, 0x1, 0, ptr(wide(access)))
 					label := pawnIOStatus()
 					u("AppendMenuW").Call(menu, 0x1, 0, ptr(wide(label)))
 					var pawnFlag uintptr
@@ -222,9 +240,7 @@ func runTray(url string, done <-chan struct{}, stop func(), dir string, isNative
 					} else if cmd == 2 {
 						stop()
 					} else if cmd == 3 {
-						if e := setStartup(!startupEnabled()); e != nil {
-							message("Startup setting failed: "+e.Error(), 0x10)
-						}
+						toggleNormalStartup()
 					} else if cmd == 4 {
 						enable := !updateEnabled(dir)
 						if e := setUpdateEnabled(dir, enable); e != nil {
@@ -236,6 +252,10 @@ func runTray(url string, done <-chan struct{}, stop func(), dir string, isNative
 						checkUpdate(true)
 					} else if cmd == 6 {
 						go offerPawnIO(dir, false, isNative, done)
+					} else if cmd == 7 {
+						openDataFolder(dir)
+					} else if cmd == 8 {
+						toggleElevatedStartup()
 					}
 				}
 			case 0x203:
