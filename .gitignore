@@ -1,0 +1,8 @@
+PowerMonitor*.exe
+*.previous
+.PowerMonitor-*.exe
+icon.ico
+icon_windows_amd64.syso
+__pycache__/
+*.CSV
+*.csv
