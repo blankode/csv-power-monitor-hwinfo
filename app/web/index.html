@@ -29,7 +29,8 @@ p{line-height:1.55}
 .card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;min-width:0;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 10px 30px -18px rgba(0,0,0,.7);transition:transform .35s var(--ease),border-color .35s,box-shadow .35s}
 .card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.05),transparent 38%)}
 .card:not(.settings):hover{transform:translateY(-3px);border-color:var(--line2);box-shadow:0 18px 40px -20px rgba(0,0,0,.8),0 0 0 1px color-mix(in srgb,var(--live) 8%,transparent)}
-.reveal{animation:rise .8s var(--ease) backwards;animation-delay:calc(var(--i,0)*80ms)}
+.reveal:not(.in){opacity:0}
+.reveal.in{animation:rise .8s var(--ease) backwards;animation-delay:calc(var(--i,0)*80ms)}
 .big{font-size:40px;font-weight:650;letter-spacing:-1.5px;font-variant-numeric:tabular-nums;margin:10px 0}
 .unit{font-size:16px;letter-spacing:0;color:var(--muted);font-weight:500}
 .cost{color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums}
@@ -90,26 +91,121 @@ canvas#chart{width:100%;height:260px;display:block;touch-action:pan-y;cursor:cro
 @media(max-width:900px){.grid{grid-template-columns:1fr 1fr}.grid>.span{grid-column:1/-1}}
 @media(max-width:720px){main{padding:15px}.grid{grid-template-columns:1fr}.big{font-size:33px}h1{font-size:22px}canvas#chart{height:220px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.historyTable{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}.historyTable th,.historyTable td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--line);font-size:13px}.historyTable th{color:var(--muted);font-weight:500}.historyTable th:first-child,.historyTable td:first-child{text-align:left}.historyTable tr:last-child td{border-bottom:0}.historyTable tbody tr:hover{background:rgba(127,127,127,.06)}
-.libreArchive{margin:16px 0;padding:16px;border:1px solid var(--line);border-radius:12px;background:rgba(127,127,127,.035)}.libreArchive input{width:100%;min-width:0;font-family:Consolas,monospace;font-size:12px}.libreArchive .dangerButton:not(:disabled){color:#ff9b9b;border-color:#a34c4c}.libreArchive button:disabled{opacity:.45;cursor:not-allowed}.libreArchive .note{overflow-wrap:anywhere}
+
+/* ===== layout rhythm ===== */
+.grid{margin:14px 0 0}
+.grid.hero{margin-top:18px}
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;margin:34px 0 0}
+.section-head h2{margin:0;display:flex;align-items:center;gap:10px;font-size:18px}
+.section-head h2::before{content:"";width:4px;height:18px;border-radius:4px;background:linear-gradient(180deg,var(--live),#5ab4ff);box-shadow:0 0 12px color-mix(in srgb,var(--live) 60%,transparent)}
+.section-head .tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin-bottom:14px}
+.card-head h2{margin:0}
+.card-head small{text-align:right}
+.field{display:inline-flex;align-items:center;gap:10px;color:var(--muted);font-size:14px}
+.field input{width:84px;padding:8px 10px}
+.notices{margin-top:6px}
+.notices .note{margin:10px 0 0}
+.note:empty{display:none}
+#accessStatus:not(:empty){padding:11px 15px;border:1px solid rgba(255,178,133,.35);border-radius:12px;background:rgba(255,178,133,.07);color:#ffcfb0}
+#diagnostic:not(:empty){padding:9px 15px;border-left:2px solid var(--live);background:rgba(120,148,184,.06);border-radius:0 10px 10px 0}
+.split{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:14px;margin-top:14px;align-items:stretch}
+.split>.card{display:flex;flex-direction:column}
+.split .chartwrap{flex:1}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--line2);border-radius:10px;background:rgba(12,18,27,.6);font-size:14px;transition:border-color .25s,background .25s,transform .15s,opacity .2s}
+.pill svg{width:14px;height:14px;transition:transform .3s var(--ease)}
+.pill:hover{border-color:var(--accent);background:rgba(85,225,189,.08);opacity:1}
+.pill:hover svg{transform:translateY(2px)}
+.pill:active{transform:scale(.96)}
+/* ===== calendar history ===== */
+.cal{margin-top:14px}
+.seg{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;padding:3px;border:1px solid var(--line2);border-radius:11px;background:rgba(12,18,27,.7)}
+.seg::before{content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:8px;background:linear-gradient(135deg,rgba(85,225,189,.22),rgba(90,180,255,.18));border:1px solid rgba(85,225,189,.35);transition:transform .4s var(--ease)}
+.seg[data-v=years]::before{transform:translateX(100%)}
+.seg button{position:relative;background:none;border:0;padding:7px 18px;border-radius:8px;color:var(--muted);font-size:14px}
+.seg button:hover{background:none;color:var(--text)}
+.seg button.on{color:var(--text);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 14px}
+.kpi{padding:14px 18px;border-radius:14px;background:rgba(120,148,184,.07);border:1px solid var(--line);transition:border-color .3s,background .3s}
+.kpi:hover{border-color:var(--line2);background:rgba(120,148,184,.1)}
+.kpi .big{font-size:28px;margin:6px 0 0;letter-spacing:-1px}
+.tablewrap{overflow:auto;max-height:430px;border:1px solid var(--line);border-radius:14px;background:rgba(8,12,19,.4);scrollbar-width:thin;scrollbar-color:#33455c transparent}
+.historyTable{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.historyTable th,.historyTable td{padding:11px 18px;text-align:right;font-size:13.5px;border-bottom:1px solid var(--line)}
+.historyTable thead th{position:sticky;top:0;z-index:1;background:#101722;color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
+.historyTable th:first-child,.historyTable td:first-child{text-align:left;font-weight:600}
+.historyTable tbody tr{animation:rise .55s var(--ease) backwards;animation-delay:calc(var(--i,0)*35ms);transition:background .2s}
+.historyTable tbody tr:last-child td{border-bottom:0}
+.historyTable tbody tr:hover{background:rgba(85,225,189,.06)}
+.historyTable td.cost{font-weight:600}
+.historyTable td.eb{position:relative;padding-bottom:16px}
+.historyTable td.eb::after{content:"";position:absolute;left:18px;bottom:7px;height:3px;border-radius:3px;width:calc((100% - 36px)*var(--p,0));background:linear-gradient(90deg,#55e1bd,#5ab4ff);box-shadow:0 0 8px rgba(85,225,189,.5);transform-origin:left;animation:grow .9s var(--ease) backwards;animation-delay:calc(var(--i,0)*35ms + .15s)}
+.historyTable td.empty{text-align:center;color:var(--muted);font-weight:400;padding:30px}
+@keyframes grow{from{transform:scaleX(0)}}
+.tfoot{margin-top:10px}
+/* ===== settings form ===== */
+.callout{padding:14px 18px;border:1px solid var(--line);border-left:3px solid var(--live);border-radius:0 12px 12px 0;background:rgba(120,148,184,.06);margin-bottom:18px}
+.callout p{margin:0;font-size:13px;color:var(--muted)}.callout p+p{margin-top:8px}
+.settings h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:24px 0 12px;display:flex;align-items:center;gap:10px}
+.settings h3::after{content:"";flex:1;height:1px;background:var(--line)}
+.settings label{color:var(--muted);font-size:13px}
+.settings label.chk{display:flex;align-items:center;gap:9px;color:var(--text);font-size:14px;margin:6px 0}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;align-items:end}
+.fgrid input,.fgrid select,.settings input[type=text]{width:100%;margin-top:6px}
+.fgrid input[type=number]{width:100%}
+.settings .list{margin:12px 0 14px}
+.actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:20px}
+select{cursor:pointer}
+.foot{margin-top:34px;padding-top:16px;border-top:1px solid var(--line)}
+.foot .note{margin:0 0 8px;font-size:12.5px}
+@media(max-width:900px){.split{grid-template-columns:1fr}}
+@media(max-width:720px){.kpis{grid-template-columns:1fr}.section-head{margin-top:28px}.historyTable th,.historyTable td{padding:10px 13px}.historyTable td.eb::after{left:13px;width:calc((100% - 26px)*var(--p,0))}}
+
+/* ===== LibreHardwareMonitor CSV log ===== */
+.libreArchive{margin:16px 0 0;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:rgba(120,148,184,.05)}
+.libreArchive .head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ltitle{font-weight:600;font-size:15px;color:var(--text)}
+.chip{display:inline-flex;align-items:center;padding:5px 12px;border:1px solid var(--line2);border-radius:100px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;background:rgba(12,18,27,.6)}
+.libreArchive input{width:100%;min-width:0;font-family:Consolas,"Cascadia Mono",monospace;font-size:12px;color:var(--muted)}
+.libreArchive .note{margin:10px 0 0;overflow-wrap:anywhere}
+.libreArchive .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.libreArchive button:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.libreArchive .dangerButton:not(:disabled){color:#ff9b9b;border-color:rgba(255,120,120,.45)}
+.libreArchive .dangerButton:not(:disabled):hover{background:rgba(255,100,100,.1);border-color:#ff8080}
 </style><main><header><div class="brand"><div class="logo"><svg viewBox="0 0 24 24" fill="none"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#55e1bd"/><stop offset="1" stop-color="#5ab4ff"/></linearGradient></defs><path d="M13.5 2 5 13.5h6L10 22l9-12h-6.2z" fill="url(#bg)"/></svg></div><div><h1>Power Monitor</h1><div class="muted sub">Hardware sensors · Local energy analytics · <span id="ver">v3.6.3</span></div></div></div><div class="row"><span class="badge" id="status">Connecting…</span><button id="settingsBtn">Settings</button><button id="exit">Stop app</button></div><div class="scan"></div></header>
-<p class="note" id="accessStatus"></p><p class="note" id="diagnostic"></p>
-<div class="grid"><div class="card reveal" style="--i:0"><div class="muted">Current power</div><div class="gauge"><svg viewBox="0 0 220 190" aria-hidden="true"><g id="ticks"></g><circle class="gtrack" cx="110" cy="110" r="88" fill="none" stroke-width="12" stroke-linecap="round" transform="rotate(135 110 110)" id="track"/><circle id="arc" cx="110" cy="110" r="88" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" transform="rotate(135 110 110)" style="color:#55e1bd"/><circle id="knob" r="7" fill="#fff" stroke="currentColor" stroke-width="3" style="color:#55e1bd"/><text x="46" y="184" text-anchor="middle" fill="#8b9cb3" font-size="11">0</text><text x="174" y="184" text-anchor="middle" fill="#8b9cb3" font-size="11" id="gmax">100 W</text></svg><div class="center"><div class="n"><span id="w">—</span><span class="unit"> W</span></div><div class="lbl" id="gcap">Awaiting data</div></div></div><div class="note" id="basis" style="text-align:center;margin-top:4px">Awaiting sensor data</div></div>
+<div class="notices"><p class="note" id="accessStatus"></p><p class="note" id="diagnostic"></p></div>
+<div class="grid hero"><div class="card reveal" style="--i:0"><div class="muted">Current power</div><div class="gauge"><svg viewBox="0 0 220 190" aria-hidden="true"><g id="ticks"></g><circle class="gtrack" cx="110" cy="110" r="88" fill="none" stroke-width="12" stroke-linecap="round" transform="rotate(135 110 110)" id="track"/><circle id="arc" cx="110" cy="110" r="88" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" transform="rotate(135 110 110)" style="color:#55e1bd"/><circle id="knob" r="7" fill="#fff" stroke="currentColor" stroke-width="3" style="color:#55e1bd"/><text x="46" y="184" text-anchor="middle" fill="#8b9cb3" font-size="11">0</text><text x="174" y="184" text-anchor="middle" fill="#8b9cb3" font-size="11" id="gmax">100 W</text></svg><div class="center"><div class="n"><span id="w">—</span><span class="unit"> W</span></div><div class="lbl" id="gcap">Awaiting data</div></div></div><div class="note" id="basis" style="text-align:center;margin-top:4px">Awaiting sensor data</div></div>
 <div class="card reveal" style="--i:1"><div class="muted">Cost per hour at current load</div><div class="big cost"><span id="hour">—</span> <span class="unit">RON/h</span></div><div class="note" id="rate">—</div><canvas class="spark" id="spark"></canvas><div class="row"><small>Live · last few minutes</small><small id="sparkRange"></small></div></div>
 <div class="card reveal" style="--i:2"><div class="muted">Electricity price</div><div class="row" style="margin:12px 0"><input id="price" type="number" min="0" max="99999" step="0.01" value="1"><span>RON / kWh</span><button class="primary" id="savePrice">Save</button></div><div class="note" id="priceNote">All historical costs use this tariff.</div></div></div>
-<div class="row"><h2 style="margin:0">Projected consumption</h2><label>Daily running hours <input id="runtime" type="number" min="0" max="24" step="0.5" value="24"></label><button id="saveRuntime">Save</button></div><div class="grid" id="forecast"></div>
-<div class="card reveal" style="--i:3"><h2>Live power breakdown</h2><div id="breakdown"></div></div>
-<div class="row" style="margin-top:20px"><h2 style="margin:0">Recorded consumption</h2><a href="export">Export last 30 days CSV</a></div><div class="grid" id="stats"></div>
-<section class="card" style="margin-top:20px"><div class="row"><h2 style="margin:0">Calendar history</h2><label>Group by <select id="calendarPeriod"><option value="months">Month</option><option value="years">Year</option></select></label><a href="export-months">Export monthly CSV</a></div><p class="note">All recorded history, including previous HWiNFO readings. Cost estimates use the current tariff; periods with no recorded data are not treated as zero consumption.</p><div class="grid" id="calendarTotals"></div><div style="overflow-x:auto;margin-top:12px"><table class="historyTable"><thead><tr><th>Period</th><th>Energy (kWh)</th><th>Cost (RON)</th><th>Recorded hours</th><th>Average (W)</th><th>Peak interval avg. (W)</th></tr></thead><tbody id="calendarRows"></tbody></table></div></section>
-<div class="card reveal" style="--i:4"><div class="row"><h2>Power trend · last 24 hours</h2><small>15-minute averages · gaps = no data · hover for details</small></div><div class="chartwrap"><canvas id="chart"></canvas><div id="nowDot"></div></div></div>
-<div class="collapse" id="settingsWrap"><div class="inner"><div class="card settings" id="settings"><h2>Sensor configuration</h2><p class="note">Integrated LibreHardwareMonitor reads sensors directly through a bundled helper. No external monitoring application or web server is required. Power Monitor offers to install the official signed PawnIO driver on first use of integrated monitoring if it is missing or incompatible. Use Install / update PawnIO from the tray to retry. If CPU power is still missing, check administrator access. The external LibreHardwareMonitor option still supports the loopback web server on port 8085. Power Monitor automatically writes compatible monthly sensor CSV files. For HWiNFO Free, start CSV logging manually and select CSV mode. Use only non-overlapping sensors: CPU Package Power + GPU Total Board Power + individual DIMM power, or a single whole-system input reading. Do not select GPU chip and board power together.</p><div class="row"><label>Data source <select id="mode"><option value="native">LibreHardwareMonitor (integrated)</option><option value="shared">HWiNFO shared memory (live)</option><option value="csv">HWiNFO CSV logging</option><option value="libre">LibreHardwareMonitor (external local API)</option></select></label><button id="sourceSave">Apply source / refresh sensors</button></div><label id="pathRow" style="margin-top:12px">Full CSV file path<input id="path" type="text" placeholder="C:\Users\You\Documents\hwinfo.csv"></label><section class="libreArchive hidden" id="libreArchive"><div class="row"><h3 style="margin:0">LibreHardwareMonitor CSV log</h3><span class="badge" id="libreCSVSize">—</span></div><label style="margin-top:10px">Current CSV file path<input id="libreCSVPath" type="text" readonly placeholder="Waiting for sensor data"></label><p class="note" id="libreCSVStatus"></p><div class="row"><button id="copyLibreCSV" type="button" disabled>Copy path</button><button id="resetLibreCSV" class="dangerButton" type="button" disabled>Reset CSV file</button></div><p class="note">Reset deletes only the current raw CSV. A new file is created on the next reading. Recorded energy, settings and previous CSV archives are preserved.</p><span id="libreCSVNotice" class="note" role="status" aria-live="polite"></span></section><label style="margin-top:12px">Sensor stale timeout (seconds) <input id="stale" type="number" min="30" max="600" step="10"></label><p class="note">Automatic selection prefers a system/PSU sensor, otherwise CPU, GPU and RAM totals. Review the selection before trusting estimates.</p><label><input id="automatic" type="checkbox" checked> Automatic sensor selection</label><div class="list" id="sensorList"></div><label><input id="wall" type="checkbox"> Selected readings already measure wall / AC input (no correction)</label><div class="row" style="margin:14px 0"><label>Other components (W) <input id="extra" type="number" min="0" step="1"></label><label>PSU efficiency (%) <input id="eff" type="number" min="1" max="100" step="1"></label></div><p class="note">Default: 30 extra W and 90% efficiency. These are assumptions, not measured values. Adjust overhead for motherboard, unmeasured RAM, drives and fans. A PSU input sensor is never efficiency-corrected in automatic mode. A smart plug gives the best whole-PC measurement.</p><button class="primary" id="saveSettings">Save sensor settings</button> <span id="settingsNote" class="note"></span></div></div></div>
-<p class="note" id="footer">History is stored locally. Keep this app running, and keep the external sensor source running only if one is selected; closing the browser tab does not stop recording. Use the tray icon to reopen the overview or exit. No data is invented for sleep, shutdown or missing readings.</p><p class="note" id="dir"></p></main>
+
+<div class="split"><div class="card reveal" style="--i:3"><div class="card-head"><h2>Power trend · last 24 hours</h2><small>15-minute averages · gaps = no data · hover for details</small></div><div class="chartwrap"><canvas id="chart"></canvas><div id="nowDot"></div></div></div>
+<div class="card reveal" style="--i:4"><div class="card-head"><h2>Live power breakdown</h2></div><div id="breakdown"></div></div></div>
+<div class="section-head reveal"><h2>Projected consumption</h2><div class="tools"><label class="field">Daily running hours <input id="runtime" type="number" min="0" max="24" step="0.5" value="24"></label><button id="saveRuntime">Save</button></div></div><div class="grid" id="forecast"></div>
+<div class="section-head reveal"><h2>Recorded consumption</h2><div class="tools"><a class="pill" href="export"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0L4.5 6.5M8 10l3.5-3.5M3 13h10"/></svg>Export last 30 days CSV</a></div></div><div class="grid" id="stats"></div>
+<section class="card cal reveal"><div class="card-head"><h2>Calendar history</h2><div class="tools" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div class="seg" id="calSeg" data-v="months"><button type="button" data-v="months" class="on">Month</button><button type="button" data-v="years">Year</button></div><select id="calendarPeriod" class="hidden"><option value="months">Month</option><option value="years">Year</option></select><a class="pill" href="export-months"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0L4.5 6.5M8 10l3.5-3.5M3 13h10"/></svg>Export monthly CSV</a></div></div><p class="note" style="margin:0">All recorded history, including previous HWiNFO readings. Cost estimates use the current tariff; periods with no recorded data are not treated as zero consumption.</p><div class="kpis" id="calendarTotals"></div><div class="tablewrap"><table class="historyTable"><thead><tr><th>Period</th><th>Energy (kWh)</th><th>Cost (RON)</th><th>Recorded hours</th><th>Average (W)</th><th>Peak interval avg. (W)</th></tr></thead><tbody id="calendarRows"></tbody></table></div><small class="muted tfoot" id="calendarCount" style="display:block"></small></section>
+<div class="collapse" id="settingsWrap"><div class="inner"><div class="card settings" id="settings"><div class="card-head"><h2>Sensor configuration</h2></div>
+<div class="callout"><p>Integrated LibreHardwareMonitor reads sensors directly through a bundled helper. No external monitoring application or web server is required. Power Monitor offers to install the official signed PawnIO driver on first use of integrated monitoring if it is missing or incompatible. Use Install / update PawnIO from the tray to retry. If CPU power is still missing, check administrator access.</p><p>The external LibreHardwareMonitor option still supports the loopback web server on port 8085. Power Monitor automatically writes compatible monthly sensor CSV files. For HWiNFO Free, start CSV logging manually and select CSV mode.</p><p>Use only non-overlapping sensors: CPU Package Power + GPU Total Board Power + individual DIMM power, or a single whole-system input reading. Do not select GPU chip and board power together.</p></div>
+<h3>Data source</h3>
+<div class="fgrid"><label>Data source <select id="mode"><option value="native">LibreHardwareMonitor (integrated)</option><option value="shared">HWiNFO shared memory (live)</option><option value="csv">HWiNFO CSV logging</option><option value="libre">LibreHardwareMonitor (external local API)</option></select></label><label>Sensor stale timeout (seconds) <input id="stale" type="number" min="30" max="600" step="10"></label><div><button id="sourceSave" style="width:100%">Apply source / refresh sensors</button></div></div>
+<label id="pathRow" style="margin-top:14px">Full CSV file path<input id="path" type="text" placeholder="C:\Users\You\Documents\hwinfo.csv"></label>
+<section class="libreArchive hidden" id="libreArchive"><div class="head"><div class="ltitle">LibreHardwareMonitor CSV log</div><span class="chip" id="libreCSVSize">—</span></div><label style="margin-top:12px">Current CSV file path<input id="libreCSVPath" type="text" readonly placeholder="Waiting for sensor data"></label><p class="note" id="libreCSVStatus"></p><div class="btns"><button id="copyLibreCSV" type="button" disabled>Copy path</button><button id="resetLibreCSV" class="dangerButton" type="button" disabled>Reset CSV file</button></div><p class="note">Reset deletes only the current raw CSV. A new file is created on the next reading. Recorded energy, settings and previous CSV archives are preserved.</p><span id="libreCSVNotice" class="note" role="status" aria-live="polite"></span></section>
+<h3>Sensors</h3>
+<p class="note" style="margin-top:0">Automatic selection prefers a system/PSU sensor, otherwise CPU, GPU and RAM totals. Review the selection before trusting estimates.</p>
+<label class="chk"><input id="automatic" type="checkbox" checked> Automatic sensor selection</label><div class="list" id="sensorList"></div>
+<h3>Power estimation</h3>
+<label class="chk"><input id="wall" type="checkbox"> Selected readings already measure wall / AC input (no correction)</label>
+<div class="fgrid" style="margin-top:12px"><label>Other components (W) <input id="extra" type="number" min="0" step="1"></label><label>PSU efficiency (%) <input id="eff" type="number" min="1" max="100" step="1"></label></div>
+<p class="note">Default: 30 extra W and 90% efficiency. These are assumptions, not measured values. Adjust overhead for motherboard, unmeasured RAM, drives and fans. A PSU input sensor is never efficiency-corrected in automatic mode. A smart plug gives the best whole-PC measurement.</p>
+<div class="actions"><button class="primary" id="saveSettings">Save sensor settings</button><span id="settingsNote" class="note"></span></div></div></div></div>
+<div class="foot"><p class="note" id="footer">History is stored locally. Keep this app running, and keep the external sensor source running only if one is selected; closing the browser tab does not stop recording. Use the tray icon to reopen the overview or exit. No data is invented for sleep, shutdown or missing readings.</p><p class="note" id="dir"></p></div></main>
 <script>
 const $=id=>document.getElementById(id);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let state=null,init=false,stopped=false,selected=new Set(),sensorKey='',priceDirty=false,settingsOpen=false;
 const fmt=(n,d=2)=>Number(n).toLocaleString('en-GB',{minimumFractionDigits:d,maximumFractionDigits:d});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const io=('IntersectionObserver'in window&&!matchMedia('(prefers-reduced-motion: reduce)').matches)?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.06}):null;
+function watch(){document.querySelectorAll('.reveal:not(.in)').forEach(el=>io?io.observe(el):el.classList.add('in'))}
 const ease=t=>1-Math.pow(1-t,3),clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
 /* load colour: teal (low) -> amber -> red (high) */
 const col=(r,a=1)=>`hsla(${Math.round(165-clamp(r)*140)},78%,58%,${a})`;
@@ -215,18 +311,20 @@ function renderStats(s){
   animNum(q('e'),x.energy,3);animNum(q('c'),x.cost,2);animNum(q('a'),x.hours?x.avg:null,1,' W');animNum(q('p'),x.hours?x.peak:null,1,' W');
   q('bar').style.width=pct+'%';q('h').textContent=`${fmt(x.hours,2)} / ${hours} h recorded (${fmt(pct,1)}%)`})
 }
-let calendarKey='';
+let calendarKey='',calBuilt=false;
 function renderCalendar(s){
  const cal=s.calendar||{months:[],years:[],total:{energy:0,cost:0,hours:0,avg:0,peak:0}};
- const choice=$('calendarPeriod').value;
- const key=JSON.stringify([choice,cal]);
+ const choice=$('calendarPeriod').value,t=cal.total,kp=$('calendarTotals');
+ if(!calBuilt){kp.innerHTML=[['Lifetime recorded energy','kWh'],['Lifetime estimated cost','RON'],['Lifetime coverage','h']].map(([l,u])=>'<div class="kpi"><div class="muted">'+l+'</div><div class="big"><span data-k>—</span> <span class="unit">'+u+'</span></div></div>').join('');calBuilt=true}
+ [[t.energy,3],[t.cost,2],[t.hours,1]].forEach(([v,d],i)=>animNum(kp.children[i].querySelector('[data-k]'),v,d));
+ const rows=cal[choice]||[],key=JSON.stringify([choice,rows]);
  if(key===calendarKey)return;calendarKey=key;
- const t=cal.total;
- $('calendarTotals').innerHTML='<div class="card"><div class="muted">Lifetime recorded energy</div><div class="big">'+fmt(t.energy,3)+' <span class="unit">kWh</span></div></div><div class="card"><div class="muted">Lifetime estimated cost</div><div class="big">'+fmt(t.cost,2)+' <span class="unit">RON</span></div></div><div class="card"><div class="muted">Lifetime coverage</div><div class="big">'+fmt(t.hours,1)+' <span class="unit">h</span></div></div>';
- const rows=cal[choice]||[];
- $('calendarRows').innerHTML=rows.length?rows.map(x=>'<tr><td>'+esc(x.period)+'</td><td>'+fmt(x.energy,3)+'</td><td>'+fmt(x.cost,2)+'</td><td>'+fmt(x.hours,2)+'</td><td>'+fmt(x.avg,1)+'</td><td>'+fmt(x.peak,1)+'</td></tr>').join(''):'<tr><td colspan="6" style="text-align:center">No recorded history yet</td></tr>';
+ const top=Math.max(0,...rows.map(x=>x.energy))||1;
+ $('calendarRows').innerHTML=rows.length?rows.map((x,i)=>'<tr style="--i:'+Math.min(i,14)+'"><td>'+esc(x.period)+'</td><td class="eb" style="--p:'+(x.energy/top).toFixed(3)+'">'+fmt(x.energy,3)+'</td><td class="cost">'+fmt(x.cost,2)+'</td><td>'+fmt(x.hours,2)+'</td><td>'+fmt(x.avg,1)+'</td><td>'+fmt(x.peak,1)+'</td></tr>').join(''):'<tr><td colspan="6" class="empty">No recorded history yet</td></tr>';
+ $('calendarCount').textContent=rows.length?rows.length+(choice==='months'?(rows.length===1?' month':' months'):(rows.length===1?' year':' years'))+' with recorded data':'';
 }
 $('calendarPeriod').onchange=()=>{if(state)renderCalendar(state)};
+document.querySelectorAll('#calSeg button').forEach(b=>b.onclick=()=>{$('calendarPeriod').value=b.dataset.v;$('calSeg').dataset.v=b.dataset.v;document.querySelectorAll('#calSeg button').forEach(x=>x.classList.toggle('on',x===b));if(state)renderCalendar(state)});
 function renderForecast(s){
  const box=$('forecast');
  if(!box.children.length){box.innerHTML=FC_DAYS.map((d,i)=>`<div class="card reveal" style="--i:${i}"><div class="muted">${FC_LABELS[i]}</div><div class="big"><span data-k="e">—</span> <span class="unit">kWh</span></div><div class="cost"><span data-k="c">—</span></div><small data-k="h"></small></div>`).join('')}
@@ -300,7 +398,7 @@ function render(s){
  animNum($('hour'),s.live?s.watts/1000*s.config.price:null,3);
  $('rate').textContent=s.live?`${fmt(s.watts/1000,3)} kWh per hour at this load`:'No live reading';
  if(s.live){hist.push(s.watts);if(hist.length>90)hist.shift()}else hist=[];
- drawSpark();renderStats(s);renderCalendar(s);renderForecast(s);renderBreakdown(s);setChart(s.chart||[]);
+ drawSpark();renderStats(s);renderCalendar(s);renderForecast(s);renderBreakdown(s);setChart(s.chart||[]);watch();
  document.title=s.live?`${fmt(s.watts,0)} W · Power Monitor`:'Power Monitor';
  if(settingsOpen){renderSensors(s);renderLibreCSV(s)}$('dir').textContent='Data: '+s.dataDir
 }
@@ -314,6 +412,6 @@ $('mode').onchange=showPath;$('automatic').onchange=()=>{if(state)renderSensors(
 $('sourceSave').onclick=async()=>{if(!state)return;let c={...state.config,mode:$('mode').value,csv:$('path').value.trim().replace(/^"|"$/g,''),selected:[],wall:false};await save(c,'settingsNote');if(state){fields(state.config);renderSensors(state)}};
 $('saveSettings').onclick=async()=>{if(!state)return;let ids=$('automatic').checked?[]:[...selected];if(!$('automatic').checked&&!ids.length){$('settingsNote').textContent='Select at least one sensor';return}let c={...state.config,mode:$('mode').value,csv:$('path').value.trim().replace(/^"|"$/g,''),selected:ids,wall:$('wall').checked,extra:Number($('extra').value),efficiency:Number($('eff').value),staleSeconds:Number($('stale').value)};await save(c,'settingsNote')};
 $('exit').onclick=async()=>{if(confirm('Stop recording and close Power Monitor?')){stopped=true;await fetch('exit',{method:'POST'});document.title='Power Monitor stopped';document.documentElement.classList.remove('is-live');document.body.innerHTML='<main class="stopped"><h1>Power Monitor stopped</h1><p class="muted">Your recorded history is saved. You can close this tab.</p></main>'}};
-refresh();setInterval(refresh,2000);
+watch();refresh();setInterval(refresh,2000);
 window.addEventListener('resize',()=>{if(state){drawChart();drawSpark()}});
 </script></html>
