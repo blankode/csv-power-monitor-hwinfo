@@ -1,17 +1,271 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Power Monitor</title><link rel="icon" href="favicon.ico"><style>
-:root{color-scheme:dark;--bg:#0e1219;--panel:#171e29;--line:#283444;--muted:#91a2b9;--text:#eaf1fa;--accent:#55e1bd}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,Segoe UI,sans-serif}main{max-width:1180px;margin:auto;padding:28px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:26px;margin:0}h2{font-size:17px;margin:0 0 14px}p{line-height:1.55}.muted,small{color:var(--muted)}.badge{border:1px solid var(--line);border-radius:100px;padding:7px 12px;color:var(--muted)}.live{color:var(--accent)}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:20px;min-width:0}.big{font-size:40px;font-weight:650;letter-spacing:-1.5px;font-variant-numeric:tabular-nums;margin:10px 0}.unit{font-size:16px;letter-spacing:0;color:var(--muted)}.cost{color:var(--accent);font-weight:600}.data{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;font-size:13px}.data span:nth-child(even){text-align:right}.bar{height:5px;background:#273545;border-radius:4px;overflow:hidden;margin:12px 0 7px}.bar i{display:block;background:var(--accent);height:100%}button,input,select{font:inherit;border:1px solid #35455a;border-radius:8px;background:#101722;color:var(--text);padding:10px 12px}button{cursor:pointer}button.primary{background:var(--accent);color:#08241e;border-color:transparent;font-weight:700}button:hover{filter:brightness(1.12)}input[type=number]{width:120px}input[type=checkbox]{accent-color:var(--accent)}.settings{margin-top:18px}label{display:block}input[type=text]{width:100%;margin-top:7px}.list{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin:12px 0}.sensor{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}.sensor:last-child{border:0}.sensor div{flex:1}.sensor small{display:block}.sensor b{white-space:nowrap}canvas{width:100%;height:220px;display:block}.note{font-size:13px;color:var(--muted)}.hidden{display:none!important}.sub{margin-top:5px}.error{color:#ffb285}a{color:var(--accent)}@media(max-width:720px){main{padding:15px}.grid{grid-template-columns:1fr}.big{font-size:33px}}
-</style><main><header><div><h1>ϟ Power Monitor</h1><div class="muted sub">HWiNFO · Local energy analytics · v3.2.0</div></div><div class="row"><span class="badge" id="status">Connecting…</span><button id="settingsBtn">Settings</button><button id="exit">Stop app</button></div></header>
-<p class="note" id="diagnostic"></p><div class="grid"><div class="card"><div class="muted">Current power</div><div class="big" id="w">—</div><div class="note" id="basis">Awaiting sensor data</div></div><div class="card"><div class="muted">Cost per hour at current load</div><div class="big cost" id="hour">—</div><div class="note" id="rate">—</div></div><div class="card"><div class="muted">Electricity price</div><div class="row" style="margin:12px 0"><input id="price" type="number" min="0" max="99999" step="0.01" value="1"><span>RON / kWh</span><button class="primary" id="savePrice">Save</button></div><div class="note" id="priceNote">All historical costs use this tariff.</div></div></div>
-<div class="row"><h2 style="margin:0">Projected consumption</h2><label>Daily running hours <input id="runtime" type="number" min="0" max="24" step="0.5" value="24"></label><button id="saveRuntime">Save</button></div><div class="grid" id="forecast"></div><div class="card"><h2>Live power breakdown</h2><div id="breakdown"></div></div><div class="row" style="margin-top:20px"><h2 style="margin:0">Recorded consumption</h2><a href="export">Export CSV</a></div><div class="grid" id="stats"></div><div class="card"><div class="row"><h2>Power trend · last 24 hours</h2><small>15-minute averages · gaps = no data</small></div><canvas id="chart"></canvas><div class="row muted"><small>24h ago</small><small>Now</small></div></div>
-<div class="card settings hidden" id="settings"><h2>Sensor configuration</h2><p class="note">For long-term monitoring on HWiNFO Free, start CSV logging in the Sensors window and select CSV mode. Use only non-overlapping sensors: CPU Package Power + GPU Total Board Power + individual DIMM power, or a single whole-system input reading. Do not select GPU chip and board power together.</p><div class="row"><label>Data source <select id="mode"><option value="shared">Shared memory (live)</option><option value="csv">HWiNFO CSV logging</option></select></label><button id="sourceSave">Apply source / refresh sensors</button></div><label id="pathRow" style="margin-top:12px">Full CSV file path<input id="path" type="text" placeholder="C:\Users\You\Documents\hwinfo.csv"></label><label style="margin-top:12px">Sensor stale timeout (seconds) <input id="stale" type="number" min="30" max="600" step="10"></label><p class="note">Automatic selection prefers a system/PSU sensor, otherwise CPU, GPU and RAM totals. Review the selection before trusting estimates.</p><label><input id="automatic" type="checkbox" checked> Automatic sensor selection</label><div class="list" id="sensorList"></div><label><input id="wall" type="checkbox"> Selected readings already measure wall / AC input (no correction)</label><div class="row" style="margin:14px 0"><label>Other components (W) <input id="extra" type="number" min="0" step="1"></label><label>PSU efficiency (%) <input id="eff" type="number" min="1" max="100" step="1"></label></div><p class="note">Default: 30 extra W and 90% efficiency. These are assumptions, not measured values. Adjust overhead for motherboard, unmeasured RAM, drives and fans. A PSU input sensor is never efficiency-corrected in automatic mode. A smart plug gives the best whole-PC measurement.</p><button class="primary" id="saveSettings">Save sensor settings</button> <span id="settingsNote" class="note"></span></div><p class="note" id="footer">History is stored locally. Keep this app and HWiNFO running; closing the browser tab does not stop recording. Use the tray icon to reopen the overview or exit. No data is invented for sleep, shutdown or missing readings.</p><p class="note" id="dir"></p></main>
+@property --live{syntax:'<color>';inherits:true;initial-value:#55e1bd}
+:root{color-scheme:dark;--bg:#0a0e15;--panel:rgba(20,27,38,.72);--line:rgba(120,148,184,.18);--line2:rgba(120,148,184,.34);--muted:#8b9cb3;--text:#eaf1fa;--accent:#55e1bd;--live:#55e1bd;--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;position:relative;z-index:0;color:var(--text);font:15px/1.4 system-ui,"Segoe UI",sans-serif;min-height:100vh;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:-25%;z-index:-2;pointer-events:none;will-change:transform;background:radial-gradient(40% 35% at 18% 14%,color-mix(in srgb,var(--live) 22%,transparent),transparent 70%),radial-gradient(35% 30% at 86% 18%,rgba(90,180,255,.15),transparent 70%),radial-gradient(45% 40% at 60% 96%,rgba(177,140,255,.11),transparent 70%);animation:drift 28s ease-in-out infinite alternate}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(rgba(140,170,210,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(140,170,210,.06) 1px,transparent 1px);background-size:44px 44px;-webkit-mask-image:radial-gradient(ellipse at 50% 0,#000 0,transparent 72%);mask-image:radial-gradient(ellipse at 50% 0,#000 0,transparent 72%)}
+main{max-width:1180px;margin:auto;padding:28px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{position:relative;padding-bottom:16px;margin-bottom:4px}
+.scan{position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:var(--line);overflow:hidden}
+.scan::after{content:"";position:absolute;inset:0;width:30%;background:linear-gradient(90deg,transparent,var(--live),transparent);opacity:0;transform:translateX(-100%)}
+.is-live .scan::after{opacity:.9;animation:scan 2s linear infinite}
+.brand{display:flex;align-items:center;gap:14px}
+.logo{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(145deg,rgba(85,225,189,.18),rgba(90,180,255,.12));border:1px solid var(--line2);animation:glow 3.6s ease-in-out infinite}
+.logo svg{width:24px;height:24px;filter:drop-shadow(0 0 6px var(--live))}
+h1{font-size:26px;margin:0;letter-spacing:-.5px}
+h2{font-size:17px;margin:0 0 14px;letter-spacing:-.2px}
+p{line-height:1.55}
+.muted,small{color:var(--muted)}
+.sub{margin-top:3px}
+.badge{display:inline-flex;align-items:center;gap:9px;border:1px solid var(--line2);border-radius:100px;padding:8px 14px;color:var(--muted);background:rgba(15,21,31,.6);backdrop-filter:blur(8px);transition:color .4s,border-color .4s}
+.badge::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 0 0 currentColor;flex:none}
+.badge.live{color:var(--accent);border-color:rgba(85,225,189,.4)}
+.badge.live::before{animation:ping 1.8s ease-out infinite}
+.badge.error{border-color:rgba(255,178,133,.4)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}
+.card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;min-width:0;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 10px 30px -18px rgba(0,0,0,.7);transition:transform .35s var(--ease),border-color .35s,box-shadow .35s}
+.card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.05),transparent 38%)}
+.card:not(.settings):hover{transform:translateY(-3px);border-color:var(--line2);box-shadow:0 18px 40px -20px rgba(0,0,0,.8),0 0 0 1px color-mix(in srgb,var(--live) 8%,transparent)}
+.reveal{animation:rise .8s var(--ease) backwards;animation-delay:calc(var(--i,0)*80ms)}
+.big{font-size:40px;font-weight:650;letter-spacing:-1.5px;font-variant-numeric:tabular-nums;margin:10px 0}
+.unit{font-size:16px;letter-spacing:0;color:var(--muted);font-weight:500}
+.cost{color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums}
+.data{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;font-size:13px;font-variant-numeric:tabular-nums}
+.data span:nth-child(even){text-align:right}
+.bar{height:6px;background:rgba(120,148,184,.16);border-radius:6px;overflow:hidden;margin:12px 0 7px}
+.bar i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#55e1bd,#5ab4ff);box-shadow:0 0 10px rgba(85,225,189,.5);transition:width 1.2s var(--ease)}
+button,input,select{font:inherit;border:1px solid #33455c;border-radius:10px;background:rgba(12,18,27,.8);color:var(--text);padding:10px 12px;transition:border-color .25s,box-shadow .25s,transform .15s,filter .25s,background .25s}
+input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(85,225,189,.18)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{cursor:pointer}
+button:hover{border-color:var(--line2);background:rgba(28,40,58,.9)}
+button:active{transform:scale(.96)}
+button.primary{background:linear-gradient(135deg,#55e1bd,#44c9d8);color:#06231d;border-color:transparent;font-weight:700;box-shadow:0 6px 18px -8px rgba(85,225,189,.7)}
+button.primary:hover{filter:brightness(1.1);background:linear-gradient(135deg,#55e1bd,#44c9d8)}
+input[type=number]{width:120px}
+input[type=checkbox]{accent-color:var(--accent)}
+label{display:block}
+input[type=text]{width:100%;margin-top:7px}
+.list{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin:12px 0}
+.sensor{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.sensor:last-child{border:0}.sensor div{flex:1}.sensor small{display:block}.sensor b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--muted)}
+.hidden{display:none!important}
+.error{color:#ffb285}
+a{color:var(--accent);text-decoration:none;transition:opacity .2s}a:hover{opacity:.75}
+.gauge{position:relative;width:min(100%,250px);margin:6px auto 0}
+.gauge svg{display:block;width:100%;height:auto;overflow:visible}
+.gauge .center{position:absolute;left:0;right:0;top:56%;transform:translateY(-50%);text-align:center;pointer-events:none}
+.gauge .center .n{font-size:46px;font-weight:650;letter-spacing:-2px;font-variant-numeric:tabular-nums;line-height:1}
+.gauge .center .lbl{font-size:12px;color:var(--muted);margin-top:6px;letter-spacing:.04em;text-transform:uppercase}
+.gtrack{stroke:rgba(120,148,184,.16)}
+#arc{filter:drop-shadow(0 0 7px currentColor)}
+#knob{filter:drop-shadow(0 0 6px currentColor)}
+.spark{display:block;width:100%;height:84px;margin-top:8px}
+.chartwrap{position:relative}
+canvas#chart{width:100%;height:260px;display:block;touch-action:pan-y;cursor:crosshair}
+#nowDot{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--live);display:none;pointer-events:none;box-shadow:0 0 10px var(--live)}
+#nowDot::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--live);animation:ping2 2s ease-out infinite}
+.brow{padding:9px 0;transition:opacity .4s}
+.brow+.brow{border-top:1px solid var(--line)}
+.bhead{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.bhead .bv{font-variant-numeric:tabular-nums;white-space:nowrap}
+.bhead em{font-style:normal;color:var(--muted);font-size:12px;margin-left:6px}
+.btrack{height:7px;border-radius:7px;background:rgba(120,148,184,.14);margin-top:8px;overflow:hidden}
+.btrack i{display:block;height:100%;width:0;border-radius:7px;transition:width 1s var(--ease)}
+.collapse{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .55s var(--ease),opacity .4s,visibility 0s .55s}
+.collapse.open{grid-template-rows:1fr;opacity:1;visibility:visible;transition-delay:0s}
+.collapse>.inner{overflow:hidden;min-height:0}
+.settings{margin-top:18px}
+.stopped{text-align:center;padding-top:20vh;animation:rise .8s var(--ease)}
+@keyframes rise{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes drift{0%{transform:translate3d(-3%,-2%,0) rotate(0deg) scale(1)}100%{transform:translate3d(3%,3%,0) rotate(8deg) scale(1.12)}}
+@keyframes scan{from{transform:translateX(-100%)}to{transform:translateX(450%)}}
+@keyframes ping{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 60%,transparent)}100%{box-shadow:0 0 0 9px transparent}}
+@keyframes ping2{0%{transform:scale(1);opacity:.7}100%{transform:scale(3.4);opacity:0}}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 22px -2px color-mix(in srgb,var(--live) 45%,transparent)}}
+@media(max-width:900px){.grid{grid-template-columns:1fr 1fr}.grid>.span{grid-column:1/-1}}
+@media(max-width:720px){main{padding:15px}.grid{grid-template-columns:1fr}.big{font-size:33px}h1{font-size:22px}canvas#chart{height:220px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style><main><header><div class="brand"><div class="logo"><svg viewBox="0 0 24 24" fill="none"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#55e1bd"/><stop offset="1" stop-color="#5ab4ff"/></linearGradient></defs><path d="M13.5 2 5 13.5h6L10 22l9-12h-6.2z" fill="url(#bg)"/></svg></div><div><h1>Power Monitor</h1><div class="muted sub">HWiNFO · Local energy analytics · <span id="ver">v3.3.0</span></div></div></div><div class="row"><span class="badge" id="status">Connecting…</span><button id="settingsBtn">Settings</button><button id="exit">Stop app</button></div><div class="scan"></div></header>
+<p class="note" id="diagnostic"></p>
+<div class="grid"><div class="card reveal" style="--i:0"><div class="muted">Current power</div><div class="gauge"><svg viewBox="0 0 220 190" aria-hidden="true"><g id="ticks"></g><circle class="gtrack" cx="110" cy="110" r="88" fill="none" stroke-width="12" stroke-linecap="round" transform="rotate(135 110 110)" id="track"/><circle id="arc" cx="110" cy="110" r="88" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" transform="rotate(135 110 110)" style="color:#55e1bd"/><circle id="knob" r="7" fill="#fff" stroke="currentColor" stroke-width="3" style="color:#55e1bd"/><text x="46" y="184" text-anchor="middle" fill="#8b9cb3" font-size="11">0</text><text x="174" y="184" text-anchor="middle" fill="#8b9cb3" font-size="11" id="gmax">100 W</text></svg><div class="center"><div class="n"><span id="w">—</span><span class="unit"> W</span></div><div class="lbl" id="gcap">Awaiting data</div></div></div><div class="note" id="basis" style="text-align:center;margin-top:4px">Awaiting sensor data</div></div>
+<div class="card reveal" style="--i:1"><div class="muted">Cost per hour at current load</div><div class="big cost"><span id="hour">—</span> <span class="unit">RON/h</span></div><div class="note" id="rate">—</div><canvas class="spark" id="spark"></canvas><div class="row"><small>Live · last few minutes</small><small id="sparkRange"></small></div></div>
+<div class="card reveal" style="--i:2"><div class="muted">Electricity price</div><div class="row" style="margin:12px 0"><input id="price" type="number" min="0" max="99999" step="0.01" value="1"><span>RON / kWh</span><button class="primary" id="savePrice">Save</button></div><div class="note" id="priceNote">All historical costs use this tariff.</div></div></div>
+<div class="row"><h2 style="margin:0">Projected consumption</h2><label>Daily running hours <input id="runtime" type="number" min="0" max="24" step="0.5" value="24"></label><button id="saveRuntime">Save</button></div><div class="grid" id="forecast"></div>
+<div class="card reveal" style="--i:3"><h2>Live power breakdown</h2><div id="breakdown"></div></div>
+<div class="row" style="margin-top:20px"><h2 style="margin:0">Recorded consumption</h2><a href="export">Export CSV</a></div><div class="grid" id="stats"></div>
+<div class="card reveal" style="--i:4"><div class="row"><h2>Power trend · last 24 hours</h2><small>15-minute averages · gaps = no data · hover for details</small></div><div class="chartwrap"><canvas id="chart"></canvas><div id="nowDot"></div></div></div>
+<div class="collapse" id="settingsWrap"><div class="inner"><div class="card settings" id="settings"><h2>Sensor configuration</h2><p class="note">For long-term monitoring on HWiNFO Free, start CSV logging in the Sensors window and select CSV mode. Use only non-overlapping sensors: CPU Package Power + GPU Total Board Power + individual DIMM power, or a single whole-system input reading. Do not select GPU chip and board power together.</p><div class="row"><label>Data source <select id="mode"><option value="shared">Shared memory (live)</option><option value="csv">HWiNFO CSV logging</option></select></label><button id="sourceSave">Apply source / refresh sensors</button></div><label id="pathRow" style="margin-top:12px">Full CSV file path<input id="path" type="text" placeholder="C:\Users\You\Documents\hwinfo.csv"></label><label style="margin-top:12px">Sensor stale timeout (seconds) <input id="stale" type="number" min="30" max="600" step="10"></label><p class="note">Automatic selection prefers a system/PSU sensor, otherwise CPU, GPU and RAM totals. Review the selection before trusting estimates.</p><label><input id="automatic" type="checkbox" checked> Automatic sensor selection</label><div class="list" id="sensorList"></div><label><input id="wall" type="checkbox"> Selected readings already measure wall / AC input (no correction)</label><div class="row" style="margin:14px 0"><label>Other components (W) <input id="extra" type="number" min="0" step="1"></label><label>PSU efficiency (%) <input id="eff" type="number" min="1" max="100" step="1"></label></div><p class="note">Default: 30 extra W and 90% efficiency. These are assumptions, not measured values. Adjust overhead for motherboard, unmeasured RAM, drives and fans. A PSU input sensor is never efficiency-corrected in automatic mode. A smart plug gives the best whole-PC measurement.</p><button class="primary" id="saveSettings">Save sensor settings</button> <span id="settingsNote" class="note"></span></div></div></div>
+<p class="note" id="footer">History is stored locally. Keep this app and HWiNFO running; closing the browser tab does not stop recording. Use the tray icon to reopen the overview or exit. No data is invented for sleep, shutdown or missing readings.</p><p class="note" id="dir"></p></main>
 <script>
-const $=id=>document.getElementById(id);let state=null,init=false,stopped=false,selected=new Set(),sensorKey='',priceDirty=false,settingsOpen=false;const fmt=(n,d=2)=>Number(n).toLocaleString('en-GB',{minimumFractionDigits:d,maximumFractionDigits:d});const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function draw(data){let cv=$('chart'),rect=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;cv.width=Math.max(1,rect.width*dpr);cv.height=220*dpr;let ctx=cv.getContext('2d');ctx.scale(dpr,dpr);let w=rect.width,h=220,p=42,top=12,bottom=200,max=Math.max(100,...data.filter(x=>x!=null));max=Math.ceil(max/50)*50;ctx.font='11px system-ui';ctx.textAlign='right';for(let i=0;i<=4;i++){let y=top+(bottom-top)*i/4;ctx.strokeStyle='#2b394b';ctx.beginPath();ctx.moveTo(p,y);ctx.lineTo(w-7,y);ctx.stroke();ctx.fillStyle='#91a2b9';ctx.fillText(Math.round(max*(1-i/4))+' W',p-5,y+4)}let prev=null;ctx.strokeStyle='#55e1bd';ctx.fillStyle='#55e1bd';ctx.lineWidth=2;data.forEach((v,i)=>{if(v==null){prev=null;return}let x=p+(w-p-10)*i/Math.max(1,data.length-1),y=bottom-v/max*(bottom-top);if(prev){ctx.beginPath();ctx.moveTo(...prev);ctx.lineTo(x,y);ctx.stroke()}ctx.beginPath();ctx.arc(x,y,2,0,7);ctx.fill();prev=[x,y]});if(!data.some(x=>x!=null)){ctx.textAlign='center';ctx.fillStyle='#91a2b9';ctx.fillText('Waiting for recorded samples',w/2,104)}}
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let state=null,init=false,stopped=false,selected=new Set(),sensorKey='',priceDirty=false,settingsOpen=false;
+const fmt=(n,d=2)=>Number(n).toLocaleString('en-GB',{minimumFractionDigits:d,maximumFractionDigits:d});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ease=t=>1-Math.pow(1-t,3),clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+/* load colour: teal (low) -> amber -> red (high) */
+const col=(r,a=1)=>`hsla(${Math.round(165-clamp(r)*140)},78%,58%,${a})`;
+/* ---------- animated numbers ---------- */
+function animNum(el,to,d,suffix=''){
+ if(to==null||!isFinite(to)){cancelAnimationFrame(el._r);el._shown=null;el.textContent='—';return}
+ const from=el._shown==null?0:el._shown;cancelAnimationFrame(el._r);
+ if(reduce||from===to){el._shown=to;el.textContent=fmt(to,d)+suffix;return}
+ const t0=performance.now(),dur=el._shown==null?1100:750;
+ const step=now=>{const t=Math.min(1,(now-t0)/dur),v=from+(to-from)*ease(t);el._shown=v;el.textContent=fmt(v,d)+suffix;if(t<1)el._r=requestAnimationFrame(step)};
+ el._r=requestAnimationFrame(step)
+}
+/* ---------- gauge ---------- */
+const R=88,C=2*Math.PI*R,SW=0.75*C,TICKS=45;let gaugeR=0,gaugeRaf=0,gaugeMax=100;
+(function(){let s='';for(let i=0;i<=TICKS;i++){const a=(135+270*i/TICKS)*Math.PI/180,r1=102,r2=i%5===0?110:107;s+=`<line x1="${110+r1*Math.cos(a)}" y1="${110+r1*Math.sin(a)}" x2="${110+r2*Math.cos(a)}" y2="${110+r2*Math.sin(a)}" stroke="#8b9cb3" stroke-width="${i%5===0?1.6:1}" stroke-linecap="round" stroke-opacity=".25"/>`}$('ticks').innerHTML=s;$('track').setAttribute('stroke-dasharray',`${SW} ${C}`)})();
+function paintGauge(r){
+ gaugeR=r;const c=col(r),a=(135+270*r)*Math.PI/180;
+ $('arc').setAttribute('stroke-dasharray',`${Math.max(.001,r*SW)} ${C}`);$('arc').style.color=c;
+ $('knob').setAttribute('cx',110+R*Math.cos(a));$('knob').setAttribute('cy',110+R*Math.sin(a));$('knob').style.color=c;
+ const lit=Math.round(r*TICKS),ls=$('ticks').children;for(let i=0;i<ls.length;i++){ls[i].setAttribute('stroke-opacity',i<=lit&&r>0?'.85':'.25');ls[i].setAttribute('stroke',i<=lit&&r>0?col(i/TICKS):'#8b9cb3')}
+ document.documentElement.style.setProperty('--live',c)
+}
+function setGauge(to){
+ to=clamp(to);cancelAnimationFrame(gaugeRaf);const from=gaugeR;
+ if(reduce||Math.abs(to-from)<.001){paintGauge(to);return}
+ const t0=performance.now(),dur=1000;
+ const step=now=>{const t=Math.min(1,(now-t0)/dur);paintGauge(from+(to-from)*ease(t));if(t<1)gaugeRaf=requestAnimationFrame(step)};
+ gaugeRaf=requestAnimationFrame(step)
+}
+paintGauge(0);
+/* ---------- live sparkline ---------- */
+let hist=[];
+function sizeCanvas(cv,h){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=Math.max(1,Math.round(r.width*d));cv.height=Math.round(h*d);const x=cv.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,r.width,h);return[x,r.width,h]}
+function smooth(ctx,pts){ctx.moveTo(pts[0][0],pts[0][1]);for(let k=1;k<pts.length-1;k++){ctx.quadraticCurveTo(pts[k][0],pts[k][1],(pts[k][0]+pts[k+1][0])/2,(pts[k][1]+pts[k+1][1])/2)}const l=pts[pts.length-1];ctx.lineTo(l[0],l[1])}
+function drawSpark(){
+ const[ctx,w,h]=sizeCanvas($('spark'),84);
+ if(hist.length<2){ctx.fillStyle='#8b9cb3';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Collecting live samples…',w/2,h/2+4);$('sparkRange').textContent='';return}
+ let lo=Math.min(...hist),hi=Math.max(...hist);const pad=Math.max(5,(hi-lo)*.25);lo-=pad;hi+=pad;
+ const pts=hist.map((v,i)=>[w*i/(hist.length-1),6+(h-12)*(1-(v-lo)/(hi-lo))]);
+ const g=ctx.createLinearGradient(0,0,0,h),c=col(gaugeMax?hist[hist.length-1]/gaugeMax:0);
+ g.addColorStop(0,col(hist[hist.length-1]/gaugeMax,.3));g.addColorStop(1,col(hist[hist.length-1]/gaugeMax,0));
+ ctx.beginPath();smooth(ctx,pts);ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.closePath();ctx.fillStyle=g;ctx.fill();
+ ctx.beginPath();smooth(ctx,pts);ctx.strokeStyle=c;ctx.lineWidth=2;ctx.lineJoin='round';ctx.shadowColor=c;ctx.shadowBlur=8;ctx.stroke();ctx.shadowBlur=0;
+ const l=pts[pts.length-1];ctx.beginPath();ctx.arc(l[0]-2,l[1],3.2,0,7);ctx.fillStyle='#fff';ctx.fill();
+ $('sparkRange').textContent=`${fmt(Math.min(...hist),0)}–${fmt(Math.max(...hist),0)} W`
+}
+/* ---------- 24h chart ---------- */
+let chartTarget=[],chartShown=[],chartRaf=0,chartFirst=true,chartKey='',chartMaxShown=100,hover=-1;
+function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+const hhmm=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+function chartMaxOf(d){return Math.ceil(Math.max(100,...d.filter(x=>x!=null))/50)*50}
+function setChart(data){
+ const key=JSON.stringify(data);if(key===chartKey)return;chartKey=key;
+ const first=chartFirst&&data.some(v=>v!=null);if(first)chartFirst=false;
+ const from=first?data.map(v=>v==null?null:0):chartShown.slice();while(from.length<data.length)from.push(null);
+ const m0=chartMaxShown,m1=chartMaxOf(data),n=data.length;chartTarget=data;cancelAnimationFrame(chartRaf);
+ if(reduce){chartShown=data.slice();chartMaxShown=m1;drawChart();return}
+ const t0=performance.now(),dur=first?1500:700;
+ const step=now=>{const t=Math.min(1,(now-t0)/dur);
+  chartShown=data.map((v,i)=>{if(v==null)return null;const f=from[i],k=first?ease(clamp(t*1.5-i/n*.5)):ease(t);return f==null?v:f+(v-f)*k});
+  chartMaxShown=m0+(m1-m0)*ease(t);drawChart();if(t<1)chartRaf=requestAnimationFrame(step)};
+ chartRaf=requestAnimationFrame(step)
+}
+function drawChart(){
+ const cv=$('chart'),[ctx,w,h]=sizeCanvas(cv,260);if(!w)return;
+ const d=chartShown,n=Math.max(2,d.length),pl=46,pr=14,top=14,bot=h-26,mx=chartMaxShown||100;
+ const X=i=>pl+(w-pl-pr)*i/(n-1),Y=v=>bot-Math.min(v,mx)/mx*(bot-top);
+ const dpr=devicePixelRatio||1;ctx.setTransform(dpr,0,0,dpr,0,0);
+ ctx.font='11px system-ui,"Segoe UI",sans-serif';ctx.lineWidth=1;ctx.textAlign='right';
+ for(let i=0;i<=4;i++){const y=top+(bot-top)*i/4;ctx.strokeStyle='rgba(145,162,185,.14)';ctx.setLineDash([3,5]);ctx.beginPath();ctx.moveTo(pl,y);ctx.lineTo(w-pr,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#7f90a8';ctx.fillText(Math.round(mx*(1-i/4))+' W',pl-8,y+4)}
+ const now=Date.now();ctx.fillStyle='#7f90a8';
+ for(const i of[0,24,48,72,n-1]){if(i>=n)continue;ctx.textAlign=i===n-1?'right':'center';ctx.fillText(i===n-1?'Now':hhmm(now-(n-1-i)*900000),i===n-1?X(i)+6:X(i),h-8)}
+ const lg=ctx.createLinearGradient(0,bot,0,top),fg=ctx.createLinearGradient(0,bot,0,top);
+ for(const s of[0,.25,.5,.75,1]){lg.addColorStop(s,col(s));fg.addColorStop(s,col(s,.03+.24*s))}
+ let run=[];
+ const flush=()=>{
+  if(run.length===1){ctx.beginPath();ctx.arc(run[0][0],run[0][1],3.2,0,7);ctx.fillStyle=lg;ctx.fill()}
+  else if(run.length>1){
+   ctx.beginPath();smooth(ctx,run);ctx.lineTo(run[run.length-1][0],bot);ctx.lineTo(run[0][0],bot);ctx.closePath();ctx.fillStyle=fg;ctx.fill();
+   ctx.beginPath();smooth(ctx,run);ctx.strokeStyle=lg;ctx.lineWidth=2.4;ctx.lineJoin='round';ctx.lineCap='round';ctx.shadowColor='rgba(85,225,189,.55)';ctx.shadowBlur=10;ctx.stroke();ctx.shadowBlur=0}
+  run=[]};
+ for(let i=0;i<d.length;i++){if(d[i]==null)flush();else run.push([X(i),Y(d[i])])}flush();
+ if(!d.some(v=>v!=null)){ctx.textAlign='center';ctx.fillStyle='#8b9cb3';ctx.font='13px system-ui';ctx.fillText('Waiting for recorded samples',w/2,(top+bot)/2)}
+ const nd=$('nowDot'),lv=d.length?d[d.length-1]:null;
+ if(lv!=null){nd.style.display='block';nd.style.left=X(d.length-1)+'px';nd.style.top=Y(lv)+'px';nd.style.background=nd.style.color=col(lv/mx);nd.style.setProperty('--live',col(lv/mx))}else nd.style.display='none';
+ if(hover>=0&&hover<d.length&&d[hover]!=null){
+  const px=X(hover),py=Y(d[hover]),v=d[hover],c=col(v/mx);
+  ctx.strokeStyle='rgba(234,241,250,.35)';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(px,top);ctx.lineTo(px,bot);ctx.stroke();ctx.setLineDash([]);
+  ctx.beginPath();ctx.arc(px,py,8,0,7);ctx.fillStyle=col(v/mx,.25);ctx.fill();ctx.beginPath();ctx.arc(px,py,4.2,0,7);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle=c;ctx.lineWidth=2;ctx.stroke();
+  const price=state?state.config.price:0,t1=hhmm(now-(n-1-hover)*900000),t2=`${fmt(v,1)} W · ${fmt(v/1000*price,3)} RON/h`;
+  ctx.font='600 12px system-ui';const bw=Math.max(ctx.measureText(t2).width,ctx.measureText(t1).width)+22,bh=42;
+  let bx=clamp(px-bw/2,pl,w-pr-bw),by=py-bh-16;if(by<top)by=py+16;
+  ctx.fillStyle='rgba(10,15,23,.94)';rr(ctx,bx,by,bw,bh,10);ctx.fill();ctx.strokeStyle=c;ctx.lineWidth=1;ctx.stroke();
+  ctx.textAlign='left';ctx.fillStyle='#8b9cb3';ctx.font='11px system-ui';ctx.fillText(t1,bx+11,by+17);ctx.fillStyle='#eaf1fa';ctx.font='600 12px system-ui';ctx.fillText(t2,bx+11,by+34)}
+}
+(function(){const cv=$('chart');const mv=e=>{const r=cv.getBoundingClientRect(),n=chartShown.length;if(n<2)return;const pl=46,pr=14,i=Math.round((e.clientX-r.left-pl)/(r.width-pl-pr)*(n-1));const h=i<0||i>=n?-1:i;if(h!==hover){hover=h;drawChart()}};cv.addEventListener('pointermove',mv);cv.addEventListener('pointerdown',mv);cv.addEventListener('pointerleave',()=>{if(hover!==-1){hover=-1;drawChart()}})})();
+/* ---------- cards ---------- */
+const STAT_LABELS=['Last 24 hours','Last 7 days','Last 30 days'],STAT_HOURS=[24,168,720],FC_LABELS=['Next 24 hours','Next 7 days','Next 30 days'],FC_DAYS=[1,7,30];
+function renderStats(s){
+ const box=$('stats');
+ if(box.children.length!==s.stats.length){box.innerHTML=s.stats.map((x,i)=>`<div class="card reveal" style="--i:${i}"><div class="muted">${STAT_LABELS[i]}</div><div class="big"><span data-k="e">—</span> <span class="unit">kWh</span></div><div class="cost"><span data-k="c">—</span> RON</div><div class="data"><span class="muted">Average power</span><span data-k="a">—</span><span class="muted">Peak interval avg.</span><span data-k="p">—</span></div><div class="bar"><i data-k="bar"></i></div><small data-k="h"></small></div>`).join('');box.offsetWidth}
+ s.stats.forEach((x,i)=>{const c=box.children[i],q=k=>c.querySelector(`[data-k=${k}]`),hours=STAT_HOURS[i],pct=Math.min(100,x.hours/hours*100);
+  animNum(q('e'),x.energy,3);animNum(q('c'),x.cost,2);animNum(q('a'),x.hours?x.avg:null,1,' W');animNum(q('p'),x.hours?x.peak:null,1,' W');
+  q('bar').style.width=pct+'%';q('h').textContent=`${fmt(x.hours,2)} / ${hours} h recorded (${fmt(pct,1)}%)`})
+}
+function renderForecast(s){
+ const box=$('forecast');
+ if(!box.children.length){box.innerHTML=FC_DAYS.map((d,i)=>`<div class="card reveal" style="--i:${i}"><div class="muted">${FC_LABELS[i]}</div><div class="big"><span data-k="e">—</span> <span class="unit">kWh</span></div><div class="cost"><span data-k="c">—</span></div><small data-k="h"></small></div>`).join('')}
+ FC_DAYS.forEach((d,i)=>{const c=box.children[i],q=k=>c.querySelector(`[data-k=${k}]`),e=s.watts/1000*d*s.config.runtime;
+  animNum(q('e'),s.live?e:null,3);animNum(q('c'),s.live?e*s.config.price:null,2,' RON');q('h').textContent=`${s.config.runtime} h/day at current load`})
+}
+const PAL=['#55e1bd','#5ab4ff','#b18cff','#ffb86b','#ff7aa8','#9be564'];let bdMap=new Map(),bdLive=null;
+function renderBreakdown(s){
+ const box=$('breakdown');
+ if(!s.live){if(bdLive!==false){box.innerHTML='<span class="muted">No live data</span>';bdMap.clear();bdLive=false}return}
+ if(bdLive!==true){box.innerHTML='';bdMap.clear();bdLive=true}
+ const items=s.breakdown||[],total=items.reduce((a,x)=>a+x.watts,0)||1,seen=new Set();
+ items.forEach((x,i)=>{
+  seen.add(x.name);let row=bdMap.get(x.name);
+  if(!row){row=document.createElement('div');row.className='brow';row.innerHTML='<div class="bhead"><span class="bn"></span><span class="bv"><b data-k="v">—</b><em data-k="p"></em></span></div><div class="btrack"><i></i></div>';row.querySelector('.bn').textContent=x.name;bdMap.set(x.name,row);box.appendChild(row);row.offsetWidth}
+  if(box.children[i]!==row)box.insertBefore(row,box.children[i]||null);
+  const bar=row.querySelector('i'),c=PAL[i%PAL.length];bar.style.background=`linear-gradient(90deg,${c},${c}aa)`;bar.style.boxShadow=`0 0 10px ${c}66`;bar.style.width=Math.min(100,x.watts/total*100)+'%';
+  animNum(row.querySelector('[data-k=v]'),x.watts,1,' W');row.querySelector('[data-k=p]').textContent=fmt(x.watts/total*100,0)+'%'});
+ for(const[k,row]of[...bdMap]){if(!seen.has(k)){row.remove();bdMap.delete(k)}}
+}
+/* ---------- settings helpers ---------- */
 function fields(c){$('mode').value=c.mode;$('path').value=c.csv||'';$('automatic').checked=!c.selected?.length;selected=new Set(c.selected||[]);$('wall').checked=c.wall;$('extra').value=c.extra;$('eff').value=c.efficiency;$('stale').value=c.staleSeconds||120;sensorKey='';showPath()}
 function showPath(){$('pathRow').classList.toggle('hidden',$('mode').value!=='csv')}
 function renderSensors(s){const ss=s.sensors||[];let key=JSON.stringify([ss.map(x=>x.id),s.auto]);if(key!==sensorKey){sensorKey=key;$('sensorList').innerHTML=ss.length?ss.map(x=>`<label class="sensor"><input type="checkbox" data-id="${esc(x.id)}"><div>${esc(x.name)}<small>${esc(x.group)}</small></div><b data-w="${esc(x.id)}"></b></label>`).join(''):'<p style="padding:12px" class="muted">No wattage sensors available.</p>';for(let el of $('sensorList').querySelectorAll('input')){el.onchange=()=>{if(el.checked)selected.add(el.dataset.id);else selected.delete(el.dataset.id)}}}for(let el of $('sensorList').querySelectorAll('input')){el.disabled=$('automatic').checked;el.checked=($('automatic').checked?new Set(s.auto||[]):selected).has(el.dataset.id)}for(let el of $('sensorList').querySelectorAll('[data-w]')){let x=ss.find(x=>x.id===el.dataset.w);el.textContent=x?fmt(x.watts,1)+' W':'—'}}
-function render(s){state=s;$('diagnostic').textContent=s.diagnostic||'';if(!init){$('runtime').value=s.config.runtime;$('price').value=s.config.price;fields(s.config);init=true}if(!priceDirty)$('price').value=s.config.price;$('status').textContent=s.live?(s.status==='Live'?'● Live · HWiNFO':'● '+s.status):s.status;$('status').className='badge '+(s.live?'live':'error');$('w').innerHTML=s.live?`${fmt(s.watts,1)} <span class="unit">W</span>`:'—';let ids=s.config.selected?.length?s.config.selected:s.auto||[];let names=(s.sensors||[]).filter(x=>ids.includes(x.id)).map(x=>x.name);let direct=s.config.wall||(!s.config.selected?.length&&names.length===1&&names[0].toLowerCase().includes('input power'));$('basis').textContent=s.live?`${direct?'Input sensor / no correction':'Estimated wall power'} · sensors ${fmt(s.raw,1)} W · ${names.join(' + ')}`:s.status;$('hour').innerHTML=s.live?`${fmt(s.watts/1000*s.config.price,3)} <span class="unit">RON/h</span>`:'—';$('rate').textContent=s.live?`${fmt(s.watts/1000,3)} kWh per hour at this load`:'No live reading';$('stats').innerHTML=s.stats.map((x,i)=>{let hours=[24,168,720][i],pct=Math.min(100,x.hours/hours*100);return `<div class="card"><div class="muted">${['Last 24 hours','Last 7 days','Last 30 days'][i]}</div><div class="big">${fmt(x.energy,3)} <span class="unit">kWh</span></div><div class="cost">${fmt(x.cost)} RON</div><div class="data"><span class="muted">Average power</span><span>${x.hours?fmt(x.avg,1)+' W':'—'}</span><span class="muted">Peak interval avg.</span><span>${x.hours?fmt(x.peak,1)+' W':'—'}</span></div><div class="bar"><i style="width:${pct}%"></i></div><small>${fmt(x.hours,2)} / ${hours} h recorded (${fmt(pct,1)}%)</small></div>`}).join('');$('forecast').innerHTML=[1,7,30].map((d,i)=>{let e=s.watts/1000*d*s.config.runtime;return `<div class="card"><div class="muted">Next ${['24 hours','7 days','30 days'][i]}</div><div class="big">${s.live?fmt(e,3):'—'} <span class="unit">kWh</span></div><div class="cost">${s.live?fmt(e*s.config.price)+' RON':'—'}</div><small>${s.config.runtime} h/day at current load</small></div>`}).join('');$('breakdown').innerHTML=s.live?(s.breakdown||[]).map(x=>`<div class="sensor"><div>${esc(x.name)}</div><b>${fmt(x.watts,1)} W</b></div>`).join(''):'No live data';draw(s.chart||[]);if(settingsOpen)renderSensors(s);$('dir').textContent='Data: '+s.dataDir}
-async function refresh(){if(stopped)return;try{let r=await fetch('state',{cache:'no-store'});if(!r.ok)throw Error('offline');render(await r.json())}catch(e){$('status').textContent='App stopped or connection lost';$('status').className='badge error';$('w').textContent='—';$('hour').textContent='—'}}
+/* ---------- main render ---------- */
+function render(s){
+ state=s;$('diagnostic').textContent=s.diagnostic||'';
+ if(!init){$('runtime').value=s.config.runtime;$('price').value=s.config.price;fields(s.config);init=true}
+ if(!priceDirty)$('price').value=s.config.price;
+ if(s.version)$('ver').textContent='v'+s.version;
+ document.documentElement.classList.toggle('is-live',!!s.live);
+ $('status').textContent=s.live?(s.status==='Live'?'Live · HWiNFO':s.status):s.status;$('status').className='badge '+(s.live?'live':'error');
+ const peak=Math.max(100,s.live?s.watts:0,...(s.chart||[]).filter(x=>x!=null));gaugeMax=Math.ceil(peak*1.15/50)*50;$('gmax').textContent=gaugeMax+' W';
+ animNum($('w'),s.live?s.watts:null,1);setGauge(s.live?s.watts/gaugeMax:0);
+ $('gcap').textContent=s.live?`${Math.round(s.watts/gaugeMax*100)}% of scale`:'No live reading';
+ let ids=s.config.selected?.length?s.config.selected:s.auto||[];let names=(s.sensors||[]).filter(x=>ids.includes(x.id)).map(x=>x.name);let direct=s.config.wall||(!s.config.selected?.length&&names.length===1&&names[0].toLowerCase().includes('input power'));
+ $('basis').textContent=s.live?`${direct?'Input sensor / no correction':'Estimated wall power'} · sensors ${fmt(s.raw,1)} W · ${names.join(' + ')}`:s.status;
+ animNum($('hour'),s.live?s.watts/1000*s.config.price:null,3);
+ $('rate').textContent=s.live?`${fmt(s.watts/1000,3)} kWh per hour at this load`:'No live reading';
+ if(s.live){hist.push(s.watts);if(hist.length>90)hist.shift()}else hist=[];
+ drawSpark();renderStats(s);renderForecast(s);renderBreakdown(s);setChart(s.chart||[]);
+ document.title=s.live?`${fmt(s.watts,0)} W · Power Monitor`:'Power Monitor';
+ if(settingsOpen)renderSensors(s);$('dir').textContent='Data: '+s.dataDir
+}
+async function refresh(){if(stopped)return;try{let r=await fetch('state',{cache:'no-store'});if(!r.ok)throw Error('offline');render(await r.json())}catch(e){$('status').textContent='App stopped or connection lost';$('status').className='badge error';animNum($('w'),null);animNum($('hour'),null);document.documentElement.classList.remove('is-live')}}
 async function save(c,notice){try{let r=await fetch('settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)});if(!r.ok)throw Error(await r.text());$(notice).textContent='Saved';await refresh()}catch(e){$(notice).textContent=e.message}}
-$('saveRuntime').onclick=async()=>{if(!state)return;let n=Number($('runtime').value);if(!Number.isFinite(n)||n<0||n>24)return;await save({...state.config,runtime:n},'priceNote')};$('price').oninput=()=>priceDirty=true;$('savePrice').onclick=async()=>{if(!state)return;let n=Number($('price').value);if(!$('price').value||!Number.isFinite(n)||n<0){$('priceNote').textContent='Enter a valid price';return}priceDirty=false;await save({...state.config,price:n},'priceNote')};$('settingsBtn').onclick=()=>{settingsOpen=!settingsOpen;$('settings').classList.toggle('hidden',!settingsOpen);if(settingsOpen&&state){fields(state.config);renderSensors(state);$('settings').scrollIntoView({behavior:'smooth'})}};$('mode').onchange=showPath;$('automatic').onchange=()=>{if(state)renderSensors(state)};$('sourceSave').onclick=async()=>{if(!state)return;let c={...state.config,mode:$('mode').value,csv:$('path').value.trim().replace(/^"|"$/g,''),selected:[]};await save(c,'settingsNote');if(state){fields(state.config);renderSensors(state)}};$('saveSettings').onclick=async()=>{if(!state)return;let ids=$('automatic').checked?[]:[...selected];if(!$('automatic').checked&&!ids.length){$('settingsNote').textContent='Select at least one sensor';return}let c={...state.config,mode:$('mode').value,csv:$('path').value.trim().replace(/^"|"$/g,''),selected:ids,wall:$('wall').checked,extra:Number($('extra').value),efficiency:Number($('eff').value),staleSeconds:Number($('stale').value)};await save(c,'settingsNote')};$('exit').onclick=async()=>{if(confirm('Stop recording and close Power Monitor?')){stopped=true;await fetch('exit',{method:'POST'});document.body.innerHTML='<main><h1>Power Monitor stopped</h1><p>Your recorded history is saved. You can close this tab.</p></main>'}};refresh();setInterval(refresh,2000);window.addEventListener('resize',()=>{if(state&&$('chart'))draw(state.chart||[])})
+$('saveRuntime').onclick=async()=>{if(!state)return;let n=Number($('runtime').value);if(!Number.isFinite(n)||n<0||n>24)return;await save({...state.config,runtime:n},'priceNote')};
+$('price').oninput=()=>priceDirty=true;
+$('savePrice').onclick=async()=>{if(!state)return;let n=Number($('price').value);if(!$('price').value||!Number.isFinite(n)||n<0){$('priceNote').textContent='Enter a valid price';return}priceDirty=false;await save({...state.config,price:n},'priceNote')};
+$('settingsBtn').onclick=()=>{settingsOpen=!settingsOpen;$('settingsWrap').classList.toggle('open',settingsOpen);if(settingsOpen&&state){fields(state.config);renderSensors(state);setTimeout(()=>$('settings').scrollIntoView({behavior:'smooth',block:'start'}),200)}};
+$('mode').onchange=showPath;$('automatic').onchange=()=>{if(state)renderSensors(state)};
+$('sourceSave').onclick=async()=>{if(!state)return;let c={...state.config,mode:$('mode').value,csv:$('path').value.trim().replace(/^"|"$/g,''),selected:[]};await save(c,'settingsNote');if(state){fields(state.config);renderSensors(state)}};
+$('saveSettings').onclick=async()=>{if(!state)return;let ids=$('automatic').checked?[]:[...selected];if(!$('automatic').checked&&!ids.length){$('settingsNote').textContent='Select at least one sensor';return}let c={...state.config,mode:$('mode').value,csv:$('path').value.trim().replace(/^"|"$/g,''),selected:ids,wall:$('wall').checked,extra:Number($('extra').value),efficiency:Number($('eff').value),staleSeconds:Number($('stale').value)};await save(c,'settingsNote')};
+$('exit').onclick=async()=>{if(confirm('Stop recording and close Power Monitor?')){stopped=true;await fetch('exit',{method:'POST'});document.title='Power Monitor stopped';document.documentElement.classList.remove('is-live');document.body.innerHTML='<main class="stopped"><h1>Power Monitor stopped</h1><p class="muted">Your recorded history is saved. You can close this tab.</p></main>'}};
+refresh();setInterval(refresh,2000);
+window.addEventListener('resize',()=>{if(state){drawChart();drawSpark()}});
 </script></html>

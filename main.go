@@ -29,7 +29,7 @@ var page []byte
 //go:embed icon.ico
 var favicon []byte
 
-const version = "3.2.0"
+const version = "3.3.0"
 
 type Sensor struct {
 	ID    string  `json:"id"`

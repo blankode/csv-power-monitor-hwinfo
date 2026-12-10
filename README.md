@@ -2,6 +2,11 @@
 
 Portable Windows x64 energy monitor. HWiNFO CSV logging or shared memory supplies component readings; whole-PC wall power is estimated from CPU, GPU and RAM totals, adjustable additional load and PSU efficiency unless a direct system input sensor is available. The local browser dashboard shows watts, RON/kWh, hourly cost, historical usage and forecasts. No cloud telemetry.
 
+## v3.3.0
+
+- Redesigned, animated dashboard: live power gauge that shifts colour with load (teal → amber → red), counting numbers, live sparkline, animated 24-hour chart with hover tooltips, animated component breakdown bars, staggered card entrance, slow aurora background and smooth settings panel. The browser tab title shows current watts. Respects the system "reduce motion" setting.
+- No changes to data collection, storage, settings or the update mechanism; existing settings and history carry over.
+
 ## v3.2.0
 
 - Freshness follows new timestamps instead of a fixed 30-second wall-clock threshold; the default no-new-reading grace period is 120 seconds (30–600 configurable). Diagnostics show sensor timestamp, row arrival, CSV modification time and observed cadence. A repeated row is not recorded twice; gaps and clock jumps are excluded from integration.
@@ -30,7 +35,7 @@ Publish a stable GitHub Release tagged `vMAJOR.MINOR.PATCH`, with an asset named
 Example manual release with GitHub CLI (authenticated as repository owner):
 
 ```powershell
-gh release create v3.2.0 .\PowerMonitor.exe --title 'Power Monitor v3.2.0' --notes 'CSV freshness, tray startup and updates, multi-resolution icons'
+gh release create v3.3.0 .\PowerMonitor.exe --title 'Power Monitor v3.3.0' --notes 'Animated dynamic dashboard redesign'
 ```
 
 ## HWiNFO logging
