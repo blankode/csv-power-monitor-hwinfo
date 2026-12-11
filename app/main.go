@@ -29,7 +29,7 @@ var page []byte
 //go:embed icon.ico
 var favicon []byte
 
-const version = "3.6.3"
+const version = "3.6.4"
 
 type Sensor struct {
 	ID    string  `json:"id"`
@@ -39,6 +39,7 @@ type Sensor struct {
 }
 type Config struct {
 	Price        float64  `json:"price"`
+	Currency     string   `json:"currency"`
 	Mode         string   `json:"mode"`
 	CSV          string   `json:"csv"`
 	Selected     []string `json:"selected"`
@@ -86,7 +87,7 @@ type App struct {
 }
 
 func defaults() Config {
-	return Config{Price: 1, Mode: "native", Extra: 30, Efficiency: 90, Runtime: 24, StaleSeconds: 120}
+	return Config{Price: 1, Currency: "RON", Mode: "native", Extra: 30, Efficiency: 90, Runtime: 24, StaleSeconds: 120}
 }
 func valid(w float64) bool { return !math.IsNaN(w) && !math.IsInf(w, 0) && w >= 0 && w < 100000 }
 func selection(ss []Sensor) ([]string, bool, string) {
@@ -618,7 +619,7 @@ func main() {
 					CSV   string   `json:"csv"`
 				}
 				if json.Unmarshal(b, &old) == nil {
-					if old.Price != nil && valid(*old.Price) {
+					if old.Price != nil && validTariff(*old.Price) {
 						a.c.Price = *old.Price
 					}
 					if old.Mode == "csv" && old.CSV != "" {
@@ -631,6 +632,7 @@ func main() {
 			}
 		}
 	}
+	normalizeCurrency(&a.c)
 	if a.c.StaleSeconds < 30 || a.c.StaleSeconds > 600 {
 		a.c.StaleSeconds = 120
 	}
@@ -684,14 +686,14 @@ func main() {
 			defer a.mu.Unlock()
 			st, ch := stats(a.history, time.Now().UnixMilli(), a.c.Price)
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]any{"config": a.c, "live": a.live, "status": a.status, "watts": a.watts, "raw": a.raw, "sensors": a.sensors, "auto": a.auto, "breakdown": a.breakdown, "stats": st, "chart": ch, "calendar": calendar(a.months, a.c.Price), "dataDir": dir, "version": version, "diagnostic": a.diagnostic, "accessStatus": hardwareAccessStatus(a.c.Mode), "libreCSV": a.libreArchive.info(a.c.Mode)})
+			json.NewEncoder(w).Encode(map[string]any{"config": a.c, "currencies": currencyCodes, "live": a.live, "status": a.status, "watts": a.watts, "raw": a.raw, "sensors": a.sensors, "auto": a.auto, "breakdown": a.breakdown, "stats": st, "chart": ch, "calendar": calendar(a.months, a.c.Price), "dataDir": dir, "version": version, "diagnostic": a.diagnostic, "accessStatus": hardwareAccessStatus(a.c.Mode), "libreCSV": a.libreArchive.info(a.c.Mode)})
 		case "settings":
 			if r.Method != "POST" {
 				http.Error(w, "Method", 405)
 				return
 			}
 			var c Config
-			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&c) != nil || !valid(c.Price) || !valid(c.Extra) || c.Efficiency < 1 || c.Efficiency > 100 || c.Runtime < 0 || c.Runtime > 24 || c.StaleSeconds < 30 || c.StaleSeconds > 600 || (c.Mode != "shared" && c.Mode != "csv" && c.Mode != "libre" && c.Mode != "native") {
+			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&c) != nil || !validTariff(c.Price) || !validCurrency(c.Currency) || !valid(c.Extra) || c.Efficiency < 1 || c.Efficiency > 100 || c.Runtime < 0 || c.Runtime > 24 || c.StaleSeconds < 30 || c.StaleSeconds > 600 || (c.Mode != "shared" && c.Mode != "csv" && c.Mode != "libre" && c.Mode != "native") {
 				http.Error(w, "Invalid settings", 400)
 				return
 			}
@@ -730,28 +732,9 @@ func main() {
 			w.Write([]byte("OK"))
 			go func() { time.Sleep(100 * time.Millisecond); a.stop() }()
 		case "export-months":
-			a.mu.Lock()
-			defer a.mu.Unlock()
-			w.Header().Set("Content-Type", "text/csv")
-			w.Header().Set("Content-Disposition", "attachment; filename=power-monthly-history.csv")
-			cw := csv.NewWriter(w)
-			cw.Write([]string{"Month", "kWh", "Cost at current tariff RON", "Recorded hours", "Average W", "Peak interval avg W"})
-			for _, p := range calendar(a.months, a.c.Price).Months {
-				cw.Write([]string{p.Period, fmt.Sprintf("%.8f", p.Energy), fmt.Sprintf("%.4f", p.Cost), fmt.Sprintf("%.4f", p.Hours), fmt.Sprintf("%.2f", p.Avg), fmt.Sprintf("%.2f", p.Peak)})
-			}
-			cw.Flush()
+			a.exportConsumption(w, r, true)
 		case "export":
-			a.mu.Lock()
-			defer a.mu.Unlock()
-			w.Header().Set("Content-Type", "text/csv")
-			w.Header().Set("Content-Disposition", "attachment; filename=power-history.csv")
-			cw := csv.NewWriter(w)
-			cw.Write([]string{"Start", "End", "Watts", "kWh", "Cost RON"})
-			for _, p := range a.history {
-				en := p.Watts * float64(p.End-p.Start) / 3600000000
-				cw.Write([]string{time.UnixMilli(p.Start).Format(time.RFC3339), time.UnixMilli(p.End).Format(time.RFC3339), fmt.Sprintf("%.3f", p.Watts), fmt.Sprintf("%.8f", en), fmt.Sprintf("%.8f", en*a.c.Price)})
-			}
-			cw.Flush()
+			a.exportConsumption(w, r, false)
 		default:
 			http.NotFound(w, r)
 		}
